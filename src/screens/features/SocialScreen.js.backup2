@@ -1,0 +1,1248 @@
+// Sosyal ve Paylaşım Ekranı
+// Aile bütçesi paylaşımı, grup hedefleri, finansal danışmanlık, topluluk önerileri, arkadaşlarla karşılaştırma
+
+import React, { useState, useEffect } from 'react';
+import { View, Text, ScrollView, TouchableOpacity, RefreshControl, Alert, Modal, TextInput } from 'react-native';
+import { useApp } from '../../context/AppContext';
+import { useLanguage } from '../../context/AppContext';
+import { styles } from '../constants/styles';
+import { formatAmount } from '../../utils/helpers';
+import socialSharing from '../../utils/automation/SocialSharing';
+
+export default function SocialScreen({ themed, isDark }) {
+  const { t } = useLanguage();
+  const { 
+    transactions, 
+    budgets, 
+    accounts, 
+    categories,
+    currency,
+    rates
+  } = useApp();
+  
+  const [activeTab, setActiveTab] = useState('overview');
+  const [isLoading, setIsLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  
+  // Sosyal veriler
+  const [familyBudgets, setFamilyBudgets] = useState([]);
+  const [groupGoals, setGroupGoals] = useState([]);
+  const [consultants, setConsultants] = useState([]);
+  const [communityPosts, setCommunityPosts] = useState([]);
+  const [friends, setFriends] = useState([]);
+  const [socialStats, setSocialStats] = useState({});
+  
+  // Modal state'leri
+  const [showFamilyModal, setShowFamilyModal] = useState(false);
+  const [showGroupGoalModal, setShowGroupGoalModal] = useState(false);
+  const [showConsultationModal, setShowConsultationModal] = useState(false);
+  const [showCommunityModal, setShowCommunityModal] = useState(false);
+  const [showFriendModal, setShowFriendModal] = useState(false);
+  
+  // Form state'leri
+  const [newFamilyBudget, setNewFamilyBudget] = useState({
+    name: '',
+    description: '',
+    totalBudget: '',
+    sharedCategories: []
+  });
+  
+  const [newGroupGoal, setNewGroupGoal] = useState({
+    name: '',
+    description: '',
+    targetAmount: '',
+    deadline: '',
+    categoryId: ''
+  });
+  
+  const [newConsultation, setNewConsultation] = useState({
+    consultantId: '',
+    date: '',
+    time: '',
+    duration: 60,
+    topic: ''
+  });
+  
+  const [newCommunityPost, setNewCommunityPost] = useState({
+    title: '',
+    content: '',
+    categoryId: ''
+  });
+  
+  const [newFriend, setNewFriend] = useState({
+    email: '',
+    name: ''
+  });
+  
+  const tabs = [
+    { id: 'overview', label: 'Genel Bakış', icon: '📊' },
+    { id: 'family', label: 'Aile', icon: '👨‍👩‍👧‍👦' },
+    { id: 'goals', label: 'Hedefler', icon: '🎯' },
+    { id: 'consulting', label: 'Danışmanlık', icon: '💼' },
+    { id: 'community', label: 'Topluluk', icon: '🌐' },
+    { id: 'friends', label: 'Arkadaşlar', icon: '👥' },
+    { id: 'challenges', label: 'Meydan Okumalar', icon: '🏆' },
+    { id: 'leaderboard', label: 'Liderlik', icon: '🥇' }
+  ];
+
+  useEffect(() => {
+    loadSocialData();
+  }, []);
+
+  const loadSocialData = async () => {
+    setIsLoading(true);
+    try {
+      await socialSharing.initializeSocialFeatures();
+      
+      setFamilyBudgets(socialSharing.familyBudget.getFamilyBudgets());
+      setGroupGoals(socialSharing.groupGoals.getGroupGoals());
+      setConsultants(socialSharing.financialConsulting.getConsultants());
+      setCommunityPosts(socialSharing.communityRecommendations.getCommunityPosts());
+      setFriends(socialSharing.friendComparison.getFriends());
+      setSocialStats(socialSharing.getSocialStats());
+      
+    } catch (error) {
+      console.error('Sosyal veriler yüklenirken hata:', error);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadSocialData();
+    setRefreshing(false);
+  };
+
+  const getCategoryName = (categoryId) => {
+    const category = categories.find(c => c.id === categoryId);
+    return category ? category.name : 'Bilinmeyen Kategori';
+  };
+
+  const getCategoryIcon = (categoryId) => {
+    const category = categories.find(c => c.id === categoryId);
+    return category ? category.icon : '📁';
+  };
+
+  const renderOverview = () => (
+    <View style={{ gap: 16 }}>
+      {/* Sosyal İstatistikler */}
+      <View style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}>
+        <Text style={[styles.sectionTitle, { color: themed.textPrimary, marginBottom: 16 }]}>
+          📊 Sosyal İstatistikler
+        </Text>
+        
+        <View style={{ gap: 12 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={[styles.cardSubtitle, { color: themed.textSecondary }]}>
+              Aile Bütçeleri
+            </Text>
+            <Text style={[styles.cardSubtitle, { color: themed.textPrimary }]}>
+              {socialStats.familyBudgets || 0}
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={[styles.cardSubtitle, { color: themed.textSecondary }]}>
+              Grup Hedefleri
+            </Text>
+            <Text style={[styles.cardSubtitle, { color: themed.textPrimary }]}>
+              {socialStats.groupGoals || 0}
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={[styles.cardSubtitle, { color: themed.textSecondary }]}>
+              Danışmanlar
+            </Text>
+            <Text style={[styles.cardSubtitle, { color: themed.textPrimary }]}>
+              {socialStats.consultants || 0}
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={[styles.cardSubtitle, { color: themed.textSecondary }]}>
+              Topluluk Gönderileri
+            </Text>
+            <Text style={[styles.cardSubtitle, { color: themed.textPrimary }]}>
+              {socialStats.communityPosts || 0}
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={[styles.cardSubtitle, { color: themed.textSecondary }]}>
+              Arkadaşlar
+            </Text>
+            <Text style={[styles.cardSubtitle, { color: themed.textPrimary }]}>
+              {socialStats.friends || 0}
+            </Text>
+          </View>
+        </View>
+      </View>
+
+      {/* Sosyal Medya Otomasyon */}
+      <View style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}>
+        <Text style={[styles.sectionTitle, { color: themed.textPrimary, marginBottom: 16 }]}>
+          🤖 Sosyal Medya Otomasyon
+        </Text>
+        
+        <ScrollView 
+          horizontal 
+          showsHorizontalScrollIndicator={false}
+          scrollEventThrottle={16}
+          style={{ height: 140 }}
+        >
+          <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 8, minWidth: 800 }}>
+            {/* Instagram */}
+            <TouchableOpacity
+              style={{
+                width: 120,
+                height: 120,
+                padding: 16,
+                backgroundColor: themed.background,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: themed.border,
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <Text style={{ fontSize: 32, marginBottom: 8 }}>📸</Text>
+              <Text style={{ color: themed.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 4 }}>
+                Instagram
+              </Text>
+              <Text style={{ color: themed.textSecondary, fontSize: 10, textAlign: 'center' }}>
+                Harcama paylaşımları
+              </Text>
+            </TouchableOpacity>
+
+            {/* Twitter */}
+            <TouchableOpacity
+              style={{
+                width: 120,
+                height: 120,
+                padding: 16,
+                backgroundColor: themed.background,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: themed.border,
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <Text style={{ fontSize: 32, marginBottom: 8 }}>🐦</Text>
+              <Text style={{ color: themed.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 4 }}>
+                Twitter
+              </Text>
+              <Text style={{ color: themed.textSecondary, fontSize: 10, textAlign: 'center' }}>
+                Finansal ipuçları
+              </Text>
+            </TouchableOpacity>
+
+            {/* LinkedIn */}
+            <TouchableOpacity
+              style={{
+                width: 120,
+                height: 120,
+                padding: 16,
+                backgroundColor: themed.background,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: themed.border,
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <Text style={{ fontSize: 32, marginBottom: 8 }}>💼</Text>
+              <Text style={{ color: themed.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 4 }}>
+                LinkedIn
+              </Text>
+              <Text style={{ color: themed.textSecondary, fontSize: 10, textAlign: 'center' }}>
+                Profesyonel paylaşımlar
+              </Text>
+            </TouchableOpacity>
+
+            {/* Facebook */}
+            <TouchableOpacity
+              style={{
+                width: 120,
+                height: 120,
+                padding: 16,
+                backgroundColor: themed.background,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: themed.border,
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <Text style={{ fontSize: 32, marginBottom: 8 }}>📘</Text>
+              <Text style={{ color: themed.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 4 }}>
+                Facebook
+              </Text>
+              <Text style={{ color: themed.textSecondary, fontSize: 10, textAlign: 'center' }}>
+                Aile grupları
+              </Text>
+            </TouchableOpacity>
+
+            {/* YouTube */}
+            <TouchableOpacity
+              style={{
+                width: 120,
+                height: 120,
+                padding: 16,
+                backgroundColor: themed.background,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: themed.border,
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <Text style={{ fontSize: 32, marginBottom: 8 }}>📺</Text>
+              <Text style={{ color: themed.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 4 }}>
+                YouTube
+              </Text>
+              <Text style={{ color: themed.textSecondary, fontSize: 10, textAlign: 'center' }}>
+                Eğitim videoları
+              </Text>
+            </TouchableOpacity>
+
+            {/* TikTok */}
+            <TouchableOpacity
+              style={{
+                width: 120,
+                height: 120,
+                padding: 16,
+                backgroundColor: themed.background,
+                borderRadius: 12,
+                borderWidth: 1,
+                borderColor: themed.border,
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <Text style={{ fontSize: 32, marginBottom: 8 }}>🎵</Text>
+              <Text style={{ color: themed.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 4 }}>
+                TikTok
+              </Text>
+              <Text style={{ color: themed.textSecondary, fontSize: 10, textAlign: 'center' }}>
+                Kısa videolar
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
+      </View>
+        
+        <View style={{ gap: 12 }}>
+          <TouchableOpacity
+            onPress={() => setShowFamilyModal(true)}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              padding: 12,
+              backgroundColor: themed.background,
+              borderRadius: 8
+            }}
+          >
+            <Text style={{ fontSize: 20, marginRight: 12 }}>👨‍👩‍👧‍👦</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.cardSubtitle, { color: themed.textPrimary }]}>
+                Aile Bütçesi Oluştur
+              </Text>
+              <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                Aile üyeleriyle bütçe paylaşımı
+              </Text>
+            </View>
+          </TouchableOpacity>
+          
+          <TouchableOpacity
+            onPress={() => setShowGroupGoalModal(true)}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              padding: 12,
+              backgroundColor: themed.background,
+              borderRadius: 8
+            }}
+          >
+            <Text style={{ fontSize: 20, marginRight: 12 }}>🎯</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.cardSubtitle, { color: themed.textPrimary }]}>
+                Grup Hedefi Oluştur
+              </Text>
+              <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                Arkadaşlarla ortak hedefler
+              </Text>
+            </View>
+          </TouchableOpacity>
+          
+          <TouchableOpacity
+            onPress={() => setShowConsultationModal(true)}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              padding: 12,
+              backgroundColor: themed.background,
+              borderRadius: 8
+            }}
+          >
+            <Text style={{ fontSize: 20, marginRight: 12 }}>💼</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.cardSubtitle, { color: themed.textPrimary }]}>
+                Danışmanlık Al
+              </Text>
+              <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                Finansal danışmanlık hizmeti
+              </Text>
+            </View>
+          </TouchableOpacity>
+          
+          <TouchableOpacity
+            onPress={() => setShowCommunityModal(true)}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              padding: 12,
+              backgroundColor: themed.background,
+              borderRadius: 8
+            }}
+          >
+            <Text style={{ fontSize: 20, marginRight: 12 }}>🌐</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.cardSubtitle, { color: themed.textPrimary }]}>
+                Toplulukta Paylaş
+              </Text>
+              <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                Deneyimlerinizi paylaşın
+              </Text>
+            </View>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Son Aktiviteler */}
+      <View style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}>
+        <Text style={[styles.sectionTitle, { color: themed.textPrimary, marginBottom: 16 }]}>
+          📱 Son Aktiviteler
+        </Text>
+        
+        <View style={{ gap: 8 }}>
+          {communityPosts.slice(0, 3).map((post) => (
+            <View key={post.id} style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              padding: 12,
+              backgroundColor: themed.background,
+              borderRadius: 8
+            }}>
+              <Text style={{ fontSize: 16, marginRight: 12 }}>🌐</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.cardSubtitle, { color: themed.textPrimary, fontSize: 12 }]}>
+                  {post.title}
+                </Text>
+                <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 10 }]}>
+                  {post.author} • {new Date(post.createdAt).toLocaleDateString('tr-TR')}
+                </Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 10 }]}>
+                  👍 {post.likes}
+                </Text>
+                <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 10 }]}>
+                  💬 {post.comments}
+                </Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+
+  const renderFamilyBudgets = () => (
+    <View style={{ gap: 16 }}>
+      <View style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <Text style={[styles.sectionTitle, { color: themed.textPrimary }]}>
+            👨‍👩‍👧‍👦 Aile Bütçeleri
+          </Text>
+          <TouchableOpacity
+            onPress={() => setShowFamilyModal(true)}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              backgroundColor: themed.primary,
+              borderRadius: 6
+            }}
+          >
+            <Text style={{ color: '#000', fontSize: 12, fontWeight: 'bold' }}>+ Ekle</Text>
+          </TouchableOpacity>
+        </View>
+        
+        {familyBudgets.length === 0 ? (
+          <Text style={[styles.cardSubtitle, { color: themed.textSecondary, textAlign: 'center' }]}>
+            Aile bütçesi bulunmuyor
+          </Text>
+        ) : (
+          <View style={{ gap: 12 }}>
+            {familyBudgets.map((fb) => (
+              <View key={fb.id} style={{
+                padding: 12,
+                backgroundColor: themed.background,
+                borderRadius: 8,
+                borderLeftWidth: 4,
+                borderLeftColor: fb.isActive ? '#4CAF50' : '#9E9E9E'
+              }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <Text style={[styles.cardSubtitle, { color: themed.textPrimary }]}>
+                    {fb.name}
+                  </Text>
+                  <Text style={[styles.cardSubtitle, { 
+                    color: fb.isActive ? '#4CAF50' : '#9E9E9E',
+                    fontSize: 12
+                  }]}>
+                    {fb.isActive ? 'Aktif' : 'Pasif'}
+                  </Text>
+                </View>
+                
+                <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12, marginBottom: 4 }]}>
+                  {fb.description}
+                </Text>
+                
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                    Toplam Bütçe: {formatAmount(fb.totalBudget, currency, rates)}
+                  </Text>
+                  <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                    Üyeler: {fb.members.length}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+
+  const renderGroupGoals = () => (
+    <View style={{ gap: 16 }}>
+      <View style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <Text style={[styles.sectionTitle, { color: themed.textPrimary }]}>
+            🎯 Grup Hedefleri
+          </Text>
+          <TouchableOpacity
+            onPress={() => setShowGroupGoalModal(true)}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              backgroundColor: themed.primary,
+              borderRadius: 6
+            }}
+          >
+            <Text style={{ color: '#000', fontSize: 12, fontWeight: 'bold' }}>+ Ekle</Text>
+          </TouchableOpacity>
+        </View>
+        
+        {groupGoals.length === 0 ? (
+          <Text style={[styles.cardSubtitle, { color: themed.textSecondary, textAlign: 'center' }]}>
+            Grup hedefi bulunmuyor
+          </Text>
+        ) : (
+          <View style={{ gap: 12 }}>
+            {groupGoals.map((gg) => (
+              <View key={gg.id} style={{
+                padding: 12,
+                backgroundColor: themed.background,
+                borderRadius: 8,
+                borderLeftWidth: 4,
+                borderLeftColor: gg.isActive ? '#4CAF50' : '#9E9E9E'
+              }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
+                  <Text style={[styles.cardSubtitle, { color: themed.textPrimary }]}>
+                    {gg.name}
+                  </Text>
+                  <Text style={[styles.cardSubtitle, { 
+                    color: gg.isActive ? '#4CAF50' : '#9E9E9E',
+                    fontSize: 12
+                  }]}>
+                    {gg.isActive ? 'Aktif' : 'Pasif'}
+                  </Text>
+                </View>
+                
+                <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12, marginBottom: 4 }]}>
+                  {gg.description}
+                </Text>
+                
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                    Hedef: {formatAmount(gg.targetAmount, currency, rates)}
+                  </Text>
+                  <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                    Mevcut: {formatAmount(gg.currentAmount, currency, rates)}
+                  </Text>
+                </View>
+                
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                    İlerleme: %{Math.round((gg.currentAmount / gg.targetAmount) * 100)}
+                  </Text>
+                  <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                    Üyeler: {gg.members.length}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+
+  const renderConsulting = () => (
+    <View style={{ gap: 16 }}>
+      <View style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <Text style={[styles.sectionTitle, { color: themed.textPrimary }]}>
+            💼 Finansal Danışmanlık
+          </Text>
+          <TouchableOpacity
+            onPress={() => setShowConsultationModal(true)}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              backgroundColor: themed.primary,
+              borderRadius: 6
+            }}
+          >
+            <Text style={{ color: '#000', fontSize: 12, fontWeight: 'bold' }}>+ Randevu</Text>
+          </TouchableOpacity>
+        </View>
+        
+        {consultants.length === 0 ? (
+          <Text style={[styles.cardSubtitle, { color: themed.textSecondary, textAlign: 'center' }]}>
+            Danışman bulunmuyor
+          </Text>
+        ) : (
+          <View style={{ gap: 12 }}>
+            {consultants.map((consultant) => (
+              <View key={consultant.id} style={{
+                padding: 12,
+                backgroundColor: themed.background,
+                borderRadius: 8
+              }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                  <Text style={{ fontSize: 24, marginRight: 12 }}>{consultant.avatar}</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.cardSubtitle, { color: themed.textPrimary }]}>
+                      {consultant.name}
+                    </Text>
+                    <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                      {consultant.title} • {consultant.experience}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={[styles.cardSubtitle, { color: '#FF9800', fontSize: 12 }]}>
+                      ⭐ {consultant.rating}
+                    </Text>
+                    <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                      {consultant.pricePerHour} TL/saat
+                    </Text>
+                  </View>
+                </View>
+                
+                <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12, marginBottom: 4 }]}>
+                  Uzmanlık: {consultant.specialization}
+                </Text>
+                
+                <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12, marginBottom: 4 }]}>
+                  {consultant.description}
+                </Text>
+                
+                <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                  Müsaitlik: {consultant.availability}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+
+  const renderCommunity = () => (
+    <View style={{ gap: 16 }}>
+      <View style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+          <Text style={[styles.sectionTitle, { color: themed.textPrimary }]}>
+            🌐 Topluluk
+          </Text>
+          <TouchableOpacity
+            onPress={() => setShowCommunityModal(true)}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              backgroundColor: themed.primary,
+              borderRadius: 6
+            }}
+          >
+            <Text style={{ color: '#000', fontSize: 12, fontWeight: 'bold' }}>+ Paylaş</Text>
+          </TouchableOpacity>
+        </View>
+        
+        {communityPosts.length === 0 ? (
+          <Text style={[styles.cardSubtitle, { color: themed.textSecondary, textAlign: 'center' }]}>
+            Topluluk gönderisi bulunmuyor
+          </Text>
+        ) : (
+          <View style={{ gap: 12 }}>
+            {communityPosts.map((post) => (
+              <View key={post.id} style={{
+                padding: 12,
+                backgroundColor: themed.background,
+                borderRadius: 8
+              }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                  <Text style={{ fontSize: 16, marginRight: 8 }}>🌐</Text>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.cardSubtitle, { color: themed.textPrimary }]}>
+                      {post.title}
+                    </Text>
+                    <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                      {post.author} {post.isVerified ? '✅' : ''} • {new Date(post.createdAt).toLocaleDateString('tr-TR')}
+                    </Text>
+                  </View>
+                </View>
+                
+                <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12, marginBottom: 8 }]}>
+                  {post.content}
+                </Text>
+                
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 16, marginRight: 4 }}>👍</Text>
+                    <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                      {post.likes}
+                    </Text>
+                  </TouchableOpacity>
+                  
+                  <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 16, marginRight: 4 }}>💬</Text>
+                    <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                      {post.comments}
+                    </Text>
+                  </TouchableOpacity>
+                  
+                  <TouchableOpacity style={{ flexDirection: 'row', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 16, marginRight: 4 }}>📤</Text>
+                    <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                      Paylaş
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+
+  const renderChallenges = () => (
+    <View style={{ gap: 16 }}>
+      {/* Aktif Meydan Okumalar */}
+      <View style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}>
+        <Text style={[styles.sectionTitle, { color: themed.textPrimary, marginBottom: 16 }]}>
+          🏆 Aktif Meydan Okumalar
+        </Text>
+        
+        <View style={{ gap: 12 }}>
+          <View style={{
+            backgroundColor: themed.background,
+            padding: 16,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: themed.border
+          }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={{ color: themed.textPrimary, fontSize: 16, fontWeight: '600' }}>
+                💰 Tasarruf Meydan Okuması
+              </Text>
+              <Text style={{ color: '#4CDF20', fontSize: 12, fontWeight: '600' }}>
+                7 gün kaldı
+              </Text>
+            </View>
+            <Text style={{ color: themed.textSecondary, fontSize: 12, marginBottom: 8 }}>
+              Bu ay 5000 TL tasarruf et
+            </Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ color: themed.textSecondary, fontSize: 12 }}>
+                İlerleme: 3200/5000 TL
+              </Text>
+              <Text style={{ color: '#4CDF20', fontSize: 12, fontWeight: '600' }}>
+                %64
+              </Text>
+            </View>
+            <View style={{ 
+              height: 6, 
+              backgroundColor: isDark ? 'rgba(76,223,32,0.2)' : 'rgba(76,223,32,0.15)', 
+              borderRadius: 3, 
+              overflow: 'hidden',
+              marginTop: 8
+            }}>
+              <View style={{ 
+                width: '64%', 
+                height: '100%', 
+                backgroundColor: '#4CDF20'
+              }} />
+            </View>
+          </View>
+
+          <View style={{
+            backgroundColor: themed.background,
+            padding: 16,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: themed.border
+          }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={{ color: themed.textPrimary, fontSize: 16, fontWeight: '600' }}>
+                🚫 Gereksiz Harcama Yok
+              </Text>
+              <Text style={{ color: '#4CDF20', fontSize: 12, fontWeight: '600' }}>
+                3 gün kaldı
+              </Text>
+            </View>
+            <Text style={{ color: themed.textSecondary, fontSize: 12, marginBottom: 8 }}>
+              5 gün boyunca gereksiz harcama yapma
+            </Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ color: themed.textSecondary, fontSize: 12 }}>
+                İlerleme: 2/5 gün
+              </Text>
+              <Text style={{ color: '#4CDF20', fontSize: 12, fontWeight: '600' }}>
+                %40
+              </Text>
+            </View>
+            <View style={{ 
+              height: 6, 
+              backgroundColor: isDark ? 'rgba(76,223,32,0.2)' : 'rgba(76,223,32,0.15)', 
+              borderRadius: 3, 
+              overflow: 'hidden',
+              marginTop: 8
+            }}>
+              <View style={{ 
+                width: '40%', 
+                height: '100%', 
+                backgroundColor: '#4CDF20'
+              }} />
+            </View>
+          </View>
+        </View>
+      </View>
+
+      {/* Tamamlanan Meydan Okumalar */}
+      <View style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}>
+        <Text style={[styles.sectionTitle, { color: themed.textPrimary, marginBottom: 16 }]}>
+          ✅ Tamamlanan Meydan Okumalar
+        </Text>
+        
+        <View style={{ gap: 12 }}>
+          <View style={{
+            backgroundColor: themed.background,
+            padding: 16,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: themed.border
+          }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={{ color: themed.textPrimary, fontSize: 16, fontWeight: '600' }}>
+                🎯 Hedef Tasarruf
+              </Text>
+              <Text style={{ color: '#4CDF20', fontSize: 12, fontWeight: '600' }}>
+                Tamamlandı
+              </Text>
+            </View>
+            <Text style={{ color: themed.textSecondary, fontSize: 12, marginBottom: 8 }}>
+              Geçen ay 3000 TL tasarruf et
+            </Text>
+            <Text style={{ color: '#4CDF20', fontSize: 12, fontWeight: '600' }}>
+              Kazanılan: 50 puan
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+
+  const renderLeaderboard = () => (
+    <View style={{ gap: 16 }}>
+      {/* Genel Liderlik Tablosu */}
+      <View style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}>
+        <Text style={[styles.sectionTitle, { color: themed.textPrimary, marginBottom: 16 }]}>
+          🥇 Genel Liderlik Tablosu
+        </Text>
+        
+        <View style={{ gap: 12 }}>
+          {[
+            { rank: 1, name: 'Ahmet Yılmaz', points: 2450, avatar: '👑', badge: 'Altın' },
+            { rank: 2, name: 'Ayşe Demir', points: 2200, avatar: '🥈', badge: 'Gümüş' },
+            { rank: 3, name: 'Mehmet Kaya', points: 1980, avatar: '🥉', badge: 'Bronz' },
+            { rank: 4, name: 'Sen', points: 1650, avatar: '👤', badge: 'Sen' },
+            { rank: 5, name: 'Fatma Öz', points: 1420, avatar: '👤', badge: '' }
+          ].map((user) => (
+            <View key={user.rank} style={{
+              backgroundColor: user.name === 'Sen' ? themed.primary : themed.background,
+              padding: 16,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: user.name === 'Sen' ? themed.primary : themed.border,
+              flexDirection: 'row',
+              alignItems: 'center'
+            }}>
+              <Text style={{ fontSize: 24, marginRight: 16 }}>{user.avatar}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ 
+                  color: user.name === 'Sen' ? '#000' : themed.textPrimary, 
+                  fontSize: 16, 
+                  fontWeight: '600' 
+                }}>
+                  {user.name}
+                </Text>
+                <Text style={{ 
+                  color: user.name === 'Sen' ? '#000' : themed.textSecondary, 
+                  fontSize: 12 
+                }}>
+                  {user.points} puan
+                </Text>
+              </View>
+              {user.badge && (
+                <Text style={{ 
+                  color: user.name === 'Sen' ? '#000' : themed.textPrimary, 
+                  fontSize: 12, 
+                  fontWeight: '600' 
+                }}>
+                  {user.badge}
+                </Text>
+              )}
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* Aylık Liderlik */}
+      <View style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}>
+        <Text style={[styles.sectionTitle, { color: themed.textPrimary, marginBottom: 16 }]}>
+          📅 Bu Ayın Liderleri
+        </Text>
+        
+        <View style={{ gap: 12 }}>
+          {[
+            { rank: 1, name: 'Zeynep Ak', points: 850, category: 'Tasarruf', avatar: '👑' },
+            { rank: 2, name: 'Ali Veli', points: 720, category: 'Yatırım', avatar: '🥈' },
+            { rank: 3, name: 'Sen', points: 680, category: 'Bütçe', avatar: '🥉' }
+          ].map((user) => (
+            <View key={user.rank} style={{
+              backgroundColor: user.name === 'Sen' ? themed.primary : themed.background,
+              padding: 16,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: user.name === 'Sen' ? themed.primary : themed.border,
+              flexDirection: 'row',
+              alignItems: 'center'
+            }}>
+              <Text style={{ fontSize: 24, marginRight: 16 }}>{user.avatar}</Text>
+              <View style={{ flex: 1 }}>
+                <Text style={{ 
+                  color: user.name === 'Sen' ? '#000' : themed.textPrimary, 
+                  fontSize: 16, 
+                  fontWeight: '600' 
+                }}>
+                  {user.name}
+                </Text>
+                <Text style={{ 
+                  color: user.name === 'Sen' ? '#000' : themed.textSecondary, 
+                  fontSize: 12 
+                }}>
+                  {user.category} • {user.points} puan
+                </Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* Başarı Rozetleri */}
+      <View style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}>
+        <Text style={[styles.sectionTitle, { color: themed.textPrimary, marginBottom: 16 }]}>
+          🏅 Başarı Rozetleri
+        </Text>
+        
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+          {[
+            { name: 'Tasarruf Ustası', icon: '💰', earned: true },
+            { name: 'Bütçe Şampiyonu', icon: '📊', earned: true },
+            { name: 'Yatırım Uzmanı', icon: '📈', earned: false },
+            { name: 'Hedef Avcısı', icon: '🎯', earned: true },
+            { name: 'Sosyal Finansçı', icon: '👥', earned: false },
+            { name: 'Meydan Okuyucu', icon: '🏆', earned: true }
+          ].map((badge, index) => (
+            <View key={index} style={{
+              width: '30%',
+              backgroundColor: badge.earned ? themed.primary : themed.background,
+              padding: 16,
+              borderRadius: 12,
+              borderWidth: 1,
+              borderColor: badge.earned ? themed.primary : themed.border,
+              alignItems: 'center'
+            }}>
+              <Text style={{ fontSize: 32, marginBottom: 8, opacity: badge.earned ? 1 : 0.3 }}>
+                {badge.icon}
+              </Text>
+              <Text style={{ 
+                color: badge.earned ? '#000' : themed.textSecondary, 
+                fontSize: 10, 
+                textAlign: 'center',
+                fontWeight: '600'
+              }}>
+                {badge.name}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </View>
+    </View>
+  );
+  const renderFriends = () => (
+          </Text>
+          <TouchableOpacity
+            onPress={() => setShowFriendModal(true)}
+            style={{
+              paddingHorizontal: 12,
+              paddingVertical: 6,
+              backgroundColor: themed.primary,
+              borderRadius: 6
+            }}
+          >
+            <Text style={{ color: '#000', fontSize: 12, fontWeight: 'bold' }}>+ Ekle</Text>
+          </TouchableOpacity>
+        </View>
+        
+        {friends.length === 0 ? (
+          <Text style={[styles.cardSubtitle, { color: themed.textSecondary, textAlign: 'center' }]}>
+            Arkadaş bulunmuyor
+          </Text>
+        ) : (
+          <View style={{ gap: 12 }}>
+            {friends.map((friend) => (
+              <View key={friend.id} style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                padding: 12,
+                backgroundColor: themed.background,
+                borderRadius: 8
+              }}>
+                <View style={{
+                  width: 40,
+                  height: 40,
+                  borderRadius: 20,
+                  backgroundColor: themed.primary,
+                  justifyContent: 'center',
+                  alignItems: 'center',
+                  marginRight: 12
+                }}>
+                  <Text style={{ color: '#000', fontSize: 16, fontWeight: 'bold' }}>
+                    {friend.name.charAt(0).toUpperCase()}
+                  </Text>
+                </View>
+                
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.cardSubtitle, { color: themed.textPrimary }]}>
+                    {friend.name}
+                  </Text>
+                  <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 12 }]}>
+                    {friend.email}
+                  </Text>
+                </View>
+                
+                <TouchableOpacity style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 6,
+                  backgroundColor: themed.background,
+                  borderRadius: 6,
+                  borderWidth: 1,
+                  borderColor: themed.border
+                }}>
+                  <Text style={[styles.cardSubtitle, { color: themed.textPrimary, fontSize: 12 }]}>
+                    Karşılaştır
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+
+  const renderTabContent = () => {
+    switch (activeTab) {
+      case 'overview': return renderOverview();
+      case 'family': return renderFamilyBudgets();
+      case 'goals': return renderGroupGoals();
+      case 'consulting': return renderConsulting();
+      case 'community': return renderCommunity();
+      case 'friends': return renderFriends();
+      case 'challenges': return renderChallenges();
+      case 'leaderboard': return renderLeaderboard();
+      default: return renderOverview();
+    }
+  };
+
+  const renderModals = () => (
+    <>
+      {/* Aile Bütçesi Modal */}
+      <Modal
+        visible={showFamilyModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowFamilyModal(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 }}>
+          <View style={{ backgroundColor: themed.surface, borderRadius: 16, padding: 20, maxHeight: '80%' }}>
+            <Text style={[styles.sectionTitle, { color: themed.textPrimary, marginBottom: 16 }]}>
+              👨‍👩‍👧‍👦 Aile Bütçesi Oluştur
+            </Text>
+            
+            <ScrollView style={{ maxHeight: 400 }}>
+              <TextInput
+                style={[styles.input, { color: themed.textPrimary, marginBottom: 12 }]}
+                placeholder="Bütçe Adı"
+                placeholderTextColor={themed.textSecondary}
+                value={newFamilyBudget.name}
+                onChangeText={(text) => setNewFamilyBudget({...newFamilyBudget, name: text})}
+              />
+              
+              <TextInput
+                style={[styles.input, { color: themed.textPrimary, marginBottom: 12 }]}
+                placeholder="Açıklama"
+                placeholderTextColor={themed.textSecondary}
+                value={newFamilyBudget.description}
+                onChangeText={(text) => setNewFamilyBudget({...newFamilyBudget, description: text})}
+              />
+              
+              <TextInput
+                style={[styles.input, { color: themed.textPrimary, marginBottom: 20 }]}
+                placeholder="Toplam Bütçe (TL)"
+                placeholderTextColor={themed.textSecondary}
+                keyboardType="numeric"
+                value={newFamilyBudget.totalBudget}
+                onChangeText={(text) => setNewFamilyBudget({...newFamilyBudget, totalBudget: text})}
+              />
+              
+              <TouchableOpacity
+                onPress={() => {
+                  if (newFamilyBudget.name && newFamilyBudget.totalBudget) {
+                    socialSharing.familyBudget.createFamilyBudget(newFamilyBudget);
+                    setFamilyBudgets(socialSharing.familyBudget.getFamilyBudgets());
+                    setShowFamilyModal(false);
+                    setNewFamilyBudget({
+                      name: '',
+                      description: '',
+                      totalBudget: '',
+                      sharedCategories: []
+                    });
+                  }
+                }}
+                style={[styles.primaryBtn, { backgroundColor: themed.primary, marginTop: 16 }]}
+              >
+                <Text style={[styles.primaryBtnText, { color: '#000' }]}>Oluştur</Text>
+              </TouchableOpacity>
+            </ScrollView>
+            
+            <TouchableOpacity
+              onPress={() => setShowFamilyModal(false)}
+              style={{ marginTop: 16, padding: 12, alignItems: 'center' }}
+            >
+              <Text style={{ color: themed.textSecondary }}>İptal</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+    </>
+  );
+
+  if (isLoading) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: themed.background }}>
+        <Text style={{ color: themed.textPrimary, fontSize: 16 }}>Sosyal veriler yükleniyor...</Text>
+      </View>
+    );
+  }
+
+  return (
+    <View style={{ flex: 1, backgroundColor: themed.background }}>
+      {/* Tab Bar */}
+      <View style={{
+        flexDirection: 'row',
+        backgroundColor: themed.surface,
+        borderBottomWidth: 1,
+        borderBottomColor: themed.border,
+        paddingHorizontal: 16,
+        paddingVertical: 8
+      }}>
+        {tabs.map((tab) => (
+          <TouchableOpacity
+            key={tab.id}
+            onPress={() => setActiveTab(tab.id)}
+            style={{
+              flex: 1,
+              alignItems: 'center',
+              paddingVertical: 12,
+              paddingHorizontal: 8,
+              borderRadius: 8,
+              backgroundColor: activeTab === tab.id ? themed.primary : 'transparent',
+              flexDirection: 'row',
+              justifyContent: 'center'
+            }}
+          >
+            <Text style={{ fontSize: 16, marginRight: 6 }}>{tab.icon}</Text>
+            <Text style={{
+              color: activeTab === tab.id ? '#000' : themed.textPrimary,
+              fontSize: 12,
+              fontWeight: activeTab === tab.id ? 'bold' : 'normal',
+              textAlign: 'center'
+            }}>
+              {tab.label}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {/* Content */}
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={{ padding: 16 }}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            colors={[themed.primary]}
+            tintColor={themed.primary}
+          />
+        }
+        horizontal={false}
+        pagingEnabled={false}
+        scrollEventThrottle={16}
+        onScroll={(event) => {
+          const offsetY = event.nativeEvent.contentOffset.y;
+          console.log('Social screen scroll offset:', offsetY);
+        }}
+        showsVerticalScrollIndicator={true}
+        showsHorizontalScrollIndicator={false}
+      >
+        {renderTabContent()}
+      </ScrollView>
+
+      {renderModals()}
+    </View>
+  );
+}

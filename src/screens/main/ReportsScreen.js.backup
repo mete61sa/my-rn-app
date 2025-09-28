@@ -1,0 +1,1339 @@
+import React, { useState, useMemo } from 'react';
+import { useWindowDimensions } from 'react-native';
+import { View, Text, TouchableOpacity, ScrollView, Alert, RefreshControl } from 'react-native';
+import { Share } from 'react-native';
+import { printToFileAsync } from 'expo-print';
+import Svg, { Path, Circle, Line, Rect, Text as SvgText, G } from 'react-native-svg';
+import { formatAmount, convertFromTRY } from '../../utils/helpers';
+import { buildInsights } from '../../utils/analytics/ai';
+import { useLanguage } from '../../context/AppContext';
+import { useApp } from '../../context/AppContext';
+import { styles } from '../../constants/styles';
+import { ACCOUNT_TYPE_LABELS, ACCOUNT_TYPE_ICONS } from '../../utils/AccountManager';
+
+// Chart Components
+function CashFlowChart({ data, themed, isDark, chartWidth }) {
+  if (!data || data.length === 0) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <Text style={{ color: themed.textSecondary }}>Veri yok</Text>
+      </View>
+    );
+  }
+
+  const maxValue = Math.max(...data.map(d => Math.max(d.income, d.expense, Math.abs(d.net))));
+  const chartHeight = 150;
+  const width = Math.max(220, Math.min(chartWidth || 320, 800));
+  const barWidth = width / Math.max(1, data.length);
+
+  const getY = (value) => {
+    return chartHeight - (value / maxValue) * chartHeight;
+  };
+
+  const getX = (index) => {
+    return index * barWidth + barWidth / 2;
+  };
+
+  return (
+    <Svg width={width} height={chartHeight + 20} viewBox={`0 0 ${width} ${chartHeight + 20}`}>
+      {/* Gelir çubukları */}
+      {data.map((item, index) => (
+        <Rect
+          key={`income-${index}`}
+          x={index * barWidth + 5}
+          y={getY(item.income)}
+          width={barWidth / 3}
+          height={chartHeight - getY(item.income)}
+          fill="#4cdf20"
+          opacity={0.7}
+        />
+      ))}
+      
+      {/* Gider çubukları */}
+      {data.map((item, index) => (
+        <Rect
+          key={`expense-${index}`}
+          x={index * barWidth + barWidth / 3 + 5}
+          y={getY(item.expense)}
+          width={barWidth / 3}
+          height={chartHeight - getY(item.expense)}
+          fill="#ff6b6b"
+          opacity={0.7}
+        />
+      ))}
+
+      {/* Net çizgisi */}
+      <Path
+        d={data.map((item, index) => 
+          `${index === 0 ? 'M' : 'L'} ${getX(index)} ${getY(Math.abs(item.net))}`
+        ).join(' ')}
+        stroke={themed.primary}
+        strokeWidth="2"
+        fill="none"
+      />
+
+      {/* Net noktaları */}
+      {data.map((item, index) => (
+        <Circle
+          key={`net-${index}`}
+          cx={getX(index)}
+          cy={getY(Math.abs(item.net))}
+          r="3"
+          fill={themed.primary}
+        />
+      ))}
+    </Svg>
+  );
+}
+
+function CatForecastList({ themed, isDark, currency, rates, transactions }) {
+  const [items, setItems] = React.useState([]);
+  React.useEffect(() => {
+    const run = async () => {
+      try {
+        const res = await fetch('http://localhost:4000/ml/forecast_by_category', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ transactions }) });
+        const j = await res.json();
+        if (j.ok) setItems(j.items||[]);
+      } catch {}
+    };
+    run();
+  }, [transactions]);
+  if (!items.length) return <Text style={{ color: themed.textSecondary }}>Veri yok</Text>;
+  return (
+    <View style={{ gap: 6 }}>
+      {items.slice(0,8).map((it, idx) => (
+        <View key={idx} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Text style={{ color: themed.textPrimary }}>{it.category}</Text>
+          <Text style={{ color: themed.textPrimary }}>{formatAmount(convertFromTRY(it.amount, currency, rates), currency)}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function CumulativeChart({ data, themed, isDark, chartWidth }) {
+  if (!data || data.length === 0) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <Text style={{ color: themed.textSecondary }}>Veri yok</Text>
+      </View>
+    );
+  }
+
+  const maxValue = Math.max(...data.map(d => Math.abs(d.cumulative)));
+  const minValue = Math.min(...data.map(d => d.cumulative));
+  const chartHeight = 150;
+  const width = Math.max(220, Math.min(chartWidth || 320, 800));
+
+  const getY = (value) => {
+    const range = maxValue - minValue;
+    return chartHeight - ((value - minValue) / range) * chartHeight;
+  };
+
+  const getX = (index) => {
+    return (index / Math.max(1, (data.length - 1))) * width;
+  };
+
+  return (
+    <Svg width={width} height={chartHeight + 20} viewBox={`0 0 ${width} ${chartHeight + 20}`}>
+      {/* Kümülatif çizgi */}
+      <Path
+        d={data.map((item, index) => 
+          `${index === 0 ? 'M' : 'L'} ${getX(index)} ${getY(item.cumulative)}`
+        ).join(' ')}
+        stroke={themed.primary}
+        strokeWidth="2"
+        fill="none"
+      />
+
+      {/* Noktalar */}
+      {data.map((item, index) => (
+        <Circle
+          key={index}
+          cx={getX(index)}
+          cy={getY(item.cumulative)}
+          r="3"
+          fill={themed.primary}
+        />
+      ))}
+
+      {/* Sıfır çizgisi */}
+      {minValue < 0 && (
+        <Line
+          x1="0"
+          y1={getY(0)}
+          x2={chartWidth}
+          y2={getY(0)}
+          stroke={themed.textSecondary}
+          strokeWidth="1"
+          strokeDasharray="5,5"
+          opacity="0.5"
+        />
+      )}
+    </Svg>
+  );
+}
+
+function PieChart({ data, themed, isDark, chartWidth }) {
+  if (!data || data.length === 0) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <Text style={{ color: themed.textSecondary }}>Veri yok</Text>
+      </View>
+    );
+  }
+
+  const size = Math.max(120, Math.min(Math.floor((chartWidth || 320) * 0.6), 220));
+  const radius = 50;
+  const centerX = size / 2;
+  const centerY = size / 2;
+  
+  let currentAngle = 0;
+  const colors = ['#4cdf20', '#ff6b6b', '#4ecdc4', '#45b7d1', '#f39c12', '#9b59b6', '#e74c3c'];
+
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <Svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
+        {data.map((item, index) => {
+          const angle = (item.percentage / 100) * 360;
+          const startAngle = currentAngle;
+          const endAngle = currentAngle + angle;
+          
+          const x1 = centerX + radius * Math.cos((startAngle * Math.PI) / 180);
+          const y1 = centerY + radius * Math.sin((startAngle * Math.PI) / 180);
+          const x2 = centerX + radius * Math.cos((endAngle * Math.PI) / 180);
+          const y2 = centerY + radius * Math.sin((endAngle * Math.PI) / 180);
+          
+          const largeArcFlag = angle > 180 ? 1 : 0;
+          
+          const pathData = [
+            `M ${centerX} ${centerY}`,
+            `L ${x1} ${y1}`,
+            `A ${radius} ${radius} 0 ${largeArcFlag} 1 ${x2} ${y2}`,
+            'Z'
+          ].join(' ');
+          
+          currentAngle += angle;
+          
+          return (
+            <Path
+              key={index}
+              d={pathData}
+              fill={colors[index % colors.length]}
+              opacity={0.8}
+            />
+          );
+        })}
+      </Svg>
+      
+      <View style={{ marginTop: 10, alignItems: 'flex-start' }}>
+        {data.slice(0, 5).map((item, index) => (
+          <View key={index} style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 2 }}>
+            <View 
+              style={{ 
+                width: 12, 
+                height: 12, 
+                backgroundColor: colors[index % colors.length], 
+                marginRight: 8,
+                borderRadius: 2
+              }} 
+            />
+            <Text style={{ color: themed.textPrimary, fontSize: 12 }}>
+              {item.category}: {item.percentage.toFixed(1)}%
+            </Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function ForecastChart({ data, themed, isDark, chartWidth }) {
+  if (!data || data.length === 0) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <Text style={{ color: themed.textSecondary }}>Veri yok</Text>
+      </View>
+    );
+  }
+
+  const chartHeight = 150;
+  const width = Math.max(220, Math.min(chartWidth || 320, 800));
+  const maxValue = Math.max(...data.map(d => d.value), 1);
+
+  const getX = (index) => (index / Math.max(1, (data.length - 1))) * width;
+  const getY = (value) => chartHeight - (value / maxValue) * chartHeight;
+
+  return (
+    <Svg width={width} height={chartHeight + 20} viewBox={`0 0 ${width} ${chartHeight + 20}`}>
+      <Path
+        d={data.map((p, i) => `${i === 0 ? 'M' : 'L'} ${getX(i)} ${getY(p.value)}`).join(' ')}
+        stroke={themed.primary}
+        strokeWidth="2"
+        fill="none"
+      />
+      {data.map((p, i) => (
+        <Circle key={i} cx={getX(i)} cy={getY(p.value)} r="2.5" fill={themed.primary} />
+      ))}
+    </Svg>
+  );
+}
+
+function AccountBalanceChart({ accounts, themed, isDark, chartWidth, currency, rates }) {
+  if (!accounts || accounts.length === 0) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+        <Text style={{ color: themed.textSecondary }}>Hesap yok</Text>
+      </View>
+    );
+  }
+
+  const chartHeight = 150;
+  const width = Math.max(220, Math.min(chartWidth || 320, 800));
+  const maxValue = Math.max(...accounts.map(a => Math.abs(a.balance)), 1);
+  const barWidth = width / Math.max(1, accounts.length);
+
+  const getY = (value) => {
+    return chartHeight - (Math.abs(value) / maxValue) * chartHeight;
+  };
+
+  const getX = (index) => {
+    return index * barWidth + barWidth / 2;
+  };
+
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <Svg width={width} height={chartHeight + 20} viewBox={`0 0 ${width} ${chartHeight + 20}`}>
+        {accounts.map((account, index) => (
+          <Rect
+            key={account.id}
+            x={index * barWidth + 5}
+            y={getY(account.balance)}
+            width={barWidth - 10}
+            height={chartHeight - getY(account.balance)}
+            fill={account.balance >= 0 ? '#4CAF50' : '#F44336'}
+            opacity={0.7}
+          />
+        ))}
+      </Svg>
+      
+      <View style={{ marginTop: 10, alignItems: 'flex-start', width: width }}>
+        {accounts.map((account, index) => (
+          <View key={account.id} style={{ flexDirection: 'row', alignItems: 'center', marginVertical: 2, width: '100%' }}>
+            <View 
+              style={{ 
+                width: 12, 
+                height: 12, 
+                backgroundColor: account.balance >= 0 ? '#4CAF50' : '#F44336', 
+                marginRight: 8,
+                borderRadius: 2
+              }} 
+            />
+            <Text style={{ color: themed.textPrimary, fontSize: 12, flex: 1 }}>
+              {account.name}
+            </Text>
+            <Text style={{ color: themed.textPrimary, fontSize: 12, fontWeight: '600' }}>
+              {formatAmount(convertFromTRY(account.balance, currency, rates), currency)}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export default function ReportsScreen({ themed, isDark, transactions, currency, rates, accounts = [] }) {
+  const { width: winWidth } = useWindowDimensions();
+  const { t } = useLanguage();
+  const { accounts: appAccounts, getAccountStats } = useApp();
+  const [selectedPeriod, setSelectedPeriod] = useState(() => new Date().toISOString().slice(0,7)); // YYYY-MM
+  const [viewMode, setViewMode] = useState('monthly'); // monthly | weekly | yearly
+  const [selectedYear, setSelectedYear] = useState(() => new Date().getFullYear());
+  const [chartType, setChartType] = useState('cashflow'); // cashflow | cumulative | pie | forecast | catforecast | accounts
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [selectedAccountId, setSelectedAccountId] = useState('all'); // 'all' or specific account ID
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [showInsights, setShowInsights] = useState(false);
+  
+  const changePeriod = (delta) => {
+    if (viewMode === 'monthly') {
+      const [y, m] = selectedPeriod.split('-').map((v) => parseInt(v,10));
+      const d = new Date(y, m-1+delta, 1);
+      setSelectedPeriod(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`);
+    } else if (viewMode === 'yearly') {
+      setSelectedYear(prev => prev + delta);
+    }
+  };
+
+  // Filter transactions based on view mode and selected account
+  let filteredTx = [];
+  let periodLabel = '';
+  
+  if (viewMode === 'monthly') {
+    filteredTx = transactions.filter((t) => (t.date||'').slice(0,7) === selectedPeriod);
+    periodLabel = selectedPeriod;
+  } else if (viewMode === 'weekly') {
+    const startDate = new Date(selectedPeriod + '-01');
+    const endDate = new Date(startDate);
+    endDate.setDate(startDate.getDate() + 6);
+    filteredTx = transactions.filter((t) => {
+      const txDate = new Date(t.date || '');
+      return txDate >= startDate && txDate <= endDate;
+    });
+    periodLabel = `${startDate.toLocaleDateString('tr-TR')} - ${endDate.toLocaleDateString('tr-TR')}`;
+  } else if (viewMode === 'yearly') {
+    filteredTx = transactions.filter((t) => (t.date||'').slice(0,4) === String(selectedYear));
+    periodLabel = String(selectedYear);
+  }
+
+  // Filter by selected account if not 'all'
+  if (selectedAccountId !== 'all') {
+    filteredTx = filteredTx.filter((t) => t.accountId === selectedAccountId);
+  }
+
+  const byCategory = filteredTx.reduce((acc, t) => {
+    const key = t.category || 'Diğer';
+    const sign = t.type === 'Gelir' ? 1 : -1;
+    acc[key] = (acc[key] || 0) + sign * (t.amountTRY || 0);
+    return acc;
+  }, {});
+
+  const entries = Object.entries(byCategory).sort((a,b) => Math.abs(b[1]) - Math.abs(a[1]));
+  const incomeTRY = filteredTx.filter(t=>t.type==='Gelir').reduce((s,t)=>s+(t.amountTRY||0),0);
+  const expenseTRY = filteredTx.filter(t=>t.type==='Gider').reduce((s,t)=>s+(t.amountTRY||0),0);
+  const netTRY = incomeTRY - expenseTRY;
+
+  // Grafik verilerini hazırla
+  const prepareChartData = () => {
+    if (chartType === 'cashflow') {
+      // Nakit akışı grafiği için günlük veriler
+      const dailyData = {};
+      filteredTx.forEach(tx => {
+        const date = tx.date || '';
+        if (!dailyData[date]) {
+          dailyData[date] = { income: 0, expense: 0, net: 0 };
+        }
+        if (tx.type === 'Gelir') {
+          dailyData[date].income += tx.amountTRY || 0;
+        } else if (tx.type === 'Gider') {
+          dailyData[date].expense += tx.amountTRY || 0;
+        }
+        dailyData[date].net = dailyData[date].income - dailyData[date].expense;
+      });
+      
+      return Object.entries(dailyData)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([date, data]) => ({ date, ...data }));
+    }
+    
+    if (chartType === 'cumulative') {
+      // Kümülatif eğri için
+      let cumulative = 0;
+      return filteredTx
+        .sort((a, b) => (a.date || '').localeCompare(b.date || ''))
+        .map(tx => {
+          if (tx.type === 'Gelir') cumulative += tx.amountTRY || 0;
+          else if (tx.type === 'Gider') cumulative -= tx.amountTRY || 0;
+          return { date: tx.date, amount: tx.amountTRY || 0, type: tx.type, cumulative };
+        });
+    }
+    
+    if (chartType === 'pie') {
+      // Kategori dağılımı için
+      const categoryData = {};
+      filteredTx.forEach(tx => {
+        if (tx.type === 'Gider') {
+          const category = tx.category || 'Diğer';
+          categoryData[category] = (categoryData[category] || 0) + (tx.amountTRY || 0);
+        }
+      });
+      
+      const total = Object.values(categoryData).reduce((sum, val) => sum + val, 0);
+      return Object.entries(categoryData)
+        .map(([category, amount]) => ({
+          category,
+          amount,
+          percentage: (amount / total) * 100
+        }))
+        .sort((a, b) => b.amount - a.amount);
+    }
+    
+    if (chartType === 'forecast') {
+      // Basit tahmin: Son 30 günde günlük gider ortalaması -> gelecek 30 gün projeksiyon
+      const expenses = transactions
+        .filter(t => t.type === 'Gider')
+        .sort((a,b) => (a.date||'').localeCompare(b.date||''));
+      const byDay = new Map();
+      expenses.forEach(t => {
+        const d = (t.date||'').slice(0,10);
+        byDay.set(d, (byDay.get(d)||0) + (t.amountTRY||0));
+      });
+      const days = Array.from(byDay.entries()).sort(([a],[b]) => a.localeCompare(b));
+      const last30 = days.slice(-30).map(([,v]) => v);
+      const avg = last30.length ? last30.reduce((a,b)=>a+b,0) / last30.length : 0;
+      const points = Array.from({ length: 30 }, (_, i) => {
+        const d = new Date(); d.setDate(d.getDate() + i + 1);
+        return { date: d.toISOString().slice(0,10), value: avg };
+      });
+      return points;
+    }
+    
+    return [];
+  };
+
+  const chartData = prepareChartData();
+
+  // Basit anomali tespiti: Bu ay kategorisel gider, önceki 3 ay ortalamasının %200'ünden fazla mı?
+  const anomalies = useMemo(() => {
+    const nowYm = selectedPeriod;
+    const prevMonths = new Set();
+    const [y, m] = nowYm.split('-').map(v=>parseInt(v,10));
+    for (let i=1; i<=3; i++) {
+      const d = new Date(y, m-1-i, 1);
+      prevMonths.add(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`);
+    }
+
+    const group = (txs) => txs.reduce((acc, t) => {
+      const cat = t.category || 'Diğer';
+      if (t.type === 'Gider') acc[cat] = (acc[cat]||0) + (t.amountTRY||0);
+      return acc;
+    }, {});
+
+    const currentCat = group(transactions.filter(t => (t.date||'').slice(0,7) === nowYm));
+    const prevCatArrays = Array.from(prevMonths).map(ym => group(transactions.filter(t => (t.date||'').slice(0,7) === ym)));
+    const cats = new Set(Object.keys(currentCat));
+    prevCatArrays.forEach(obj => Object.keys(obj).forEach(k => cats.add(k)));
+
+    const msgs = [];
+    cats.forEach(cat => {
+      const cur = currentCat[cat] || 0;
+      const prevVals = prevCatArrays.map(obj => obj[cat] || 0);
+      const avg = prevVals.length ? prevVals.reduce((a,b)=>a+b,0) / prevVals.length : 0;
+      if (avg > 0 && cur > 2 * avg) {
+        msgs.push(`${cat} harcaman bu ay normalin üzerinde (>%200).`);
+      }
+    });
+    return msgs;
+  }, [transactions, selectedPeriod]);
+
+  // AI içgörüleri (son ay/önceki ay karşılaştırmalı)
+  const insights = buildInsights(transactions || []);
+
+  // Tasarruf (net) değişimi: bu ay vs önceki ay
+  const savingChangeText = useMemo(() => {
+    const byMonth = new Map();
+    for (const tx of transactions || []) {
+      const ym = (tx.date || '').slice(0,7);
+      if (!ym) continue;
+      if (!byMonth.has(ym)) byMonth.set(ym, { income: 0, expense: 0 });
+      const m = byMonth.get(ym);
+      if (tx.type === 'Gelir') m.income += tx.amountTRY || 0; else if (tx.type === 'Gider') m.expense += tx.amountTRY || 0;
+    }
+    const months = Array.from(byMonth.entries()).sort(([a],[b])=>a.localeCompare(b)).map(([,v])=>v);
+    if (months.length < 2) return '';
+    const last = months[months.length-1];
+    const prev = months[months.length-2];
+    const netLast = last.income - last.expense;
+    const netPrev = prev.income - prev.expense;
+    if (Math.abs(netPrev) < 1e-6) return '';
+    const pct = ((netLast - netPrev) / Math.abs(netPrev)) * 100;
+    const verb = pct >= 0 ? 'arttı' : 'azaldı';
+    return `Bu ay tasarruf %${Math.abs(pct).toFixed(1)} ${verb}.`;
+  }, [transactions]);
+
+  // simple bar lengths (visual)
+  const maxAbs = Math.max(1, ...entries.map(([,v]) => Math.abs(v)));
+
+  // Refresh function
+  const onRefresh = async () => {
+    setIsRefreshing(true);
+    // Simulate refresh delay
+    setTimeout(() => {
+      setIsRefreshing(false);
+    }, 1000);
+  };
+
+  // Quick stats for insights
+  const quickStats = useMemo(() => {
+    const totalTransactions = filteredTx.length;
+    const avgTransaction = totalTransactions > 0 ? (incomeTRY + expenseTRY) / totalTransactions : 0;
+    const topCategory = entries[0]?.[0] || 'Yok';
+    const savingsRate = incomeTRY > 0 ? ((incomeTRY - expenseTRY) / incomeTRY) * 100 : 0;
+    
+    return {
+      totalTransactions,
+      avgTransaction,
+      topCategory,
+      savingsRate: Math.max(0, savingsRate)
+    };
+  }, [filteredTx, incomeTRY, expenseTRY, entries]);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: themed.background }}>
+      <ScrollView 
+        contentContainerStyle={{ padding: 12, paddingBottom: 100 }} 
+        showsVerticalScrollIndicator={true}
+        style={{ backgroundColor: themed.background }}
+        horizontal={false}
+        pagingEnabled={false}
+        scrollEventThrottle={16}
+        showsHorizontalScrollIndicator={false}
+        bounces={true}
+        alwaysBounceVertical={true}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={onRefresh}
+            tintColor={themed.primary}
+            colors={[themed.primary]}
+          />
+        }
+      >
+      <View>
+        {/* Başlık */}
+        <View style={{ marginBottom: 12 }}>
+          <Text style={[styles.sectionTitle, { color: themed.textPrimary, fontSize: 20, fontWeight: '700', textAlign: 'center' }]}>
+            📊 Raporlar
+          </Text>
+        </View>
+
+        {/* Hızlı İstatistikler */}
+        <View style={[styles.cardRow, { borderColor: themed.border, marginBottom: 12, padding: 12 }]}>
+          <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 8 }]}>
+            💡 Hızlı İstatistikler
+          </Text>
+          <View style={{ gap: 6 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ color: themed.textSecondary, fontSize: 14 }}>Toplam İşlem</Text>
+              <Text style={{ color: themed.textPrimary, fontSize: 16, fontWeight: '600' }}>{quickStats.totalTransactions}</Text>
+                </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ color: themed.textSecondary, fontSize: 14 }}>Ortalama İşlem</Text>
+              <Text style={{ color: themed.textPrimary, fontSize: 16, fontWeight: '600' }}>
+                {formatAmount(convertFromTRY(quickStats.avgTransaction, currency, rates), currency)}
+              </Text>
+              </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ color: themed.textSecondary, fontSize: 14 }}>En Çok Harcama</Text>
+              <Text style={{ color: themed.textPrimary, fontSize: 16, fontWeight: '600' }}>{quickStats.topCategory}</Text>
+            </View>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={{ color: themed.textSecondary, fontSize: 14 }}>Tasarruf Oranı</Text>
+              <Text style={{ color: themed.textPrimary, fontSize: 16, fontWeight: '600' }}>%{quickStats.savingsRate.toFixed(1)}</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Ana Özet Kartları */}
+        <View style={{ gap: 8, marginBottom: 12 }}>
+          <View style={[styles.cardRow, { borderColor: themed.border, padding: 12 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <View style={[styles.iconBox, { backgroundColor: isDark ? 'rgba(76,223,32,0.2)' : 'rgba(76,223,32,0.1)' }]}>
+                <Text style={styles.iconText}>💰</Text>
+                </View>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 14 }]}>{t('totalIncome')}</Text>
+                <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 10, marginBottom: 2 }]}>
+                  {t('totalIncomeDesc')}
+                </Text>
+                <Text style={[styles.cardSubtitle, { color: themed.textPrimary, fontSize: 16, fontWeight: '700' }]}>
+                  {formatAmount(convertFromTRY(incomeTRY, currency, rates), currency)}
+                </Text>
+                </View>
+              </View>
+          </View>
+          
+          <View style={[styles.cardRow, { borderColor: themed.border, padding: 12 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <View style={[styles.iconBox, { backgroundColor: isDark ? 'rgba(255,107,107,0.2)' : 'rgba(255,107,107,0.1)' }]}>
+                <Text style={styles.iconText}>💸</Text>
+              </View>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 14 }]}>{t('totalExpense')}</Text>
+                <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 10, marginBottom: 2 }]}>
+                  {t('totalExpenseDesc')}
+                </Text>
+                <Text style={[styles.cardSubtitle, { color: themed.textPrimary, fontSize: 16, fontWeight: '700' }]}>
+                  {formatAmount(convertFromTRY(expenseTRY, currency, rates), currency)}
+                </Text>
+              </View>
+            </View>
+          </View>
+          
+          <View style={[styles.cardRow, { borderColor: themed.border, padding: 12 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <View style={[styles.iconBox, { backgroundColor: isDark ? 'rgba(33,150,243,0.2)' : 'rgba(33,150,243,0.1)' }]}>
+                <Text style={styles.iconText}>📈</Text>
+              </View>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 14 }]}>{t('balance')}</Text>
+                <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 10, marginBottom: 2 }]}>
+                  {t('balanceDesc')}
+                </Text>
+                <Text style={[styles.cardSubtitle, { color: themed.textPrimary, fontSize: 16, fontWeight: '700' }]}>
+                  {formatAmount(convertFromTRY(netTRY, currency, rates), currency)}
+                </Text>
+              </View>
+            </View>
+          </View>
+        </View>
+
+        {/* Hesap Özeti */}
+        {selectedAccountId === 'all' && (
+          <View style={[styles.cardRow, { borderColor: themed.border, marginBottom: 12, padding: 12 }]}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+              <View style={[styles.iconBox, { backgroundColor: isDark ? 'rgba(33,150,243,0.2)' : 'rgba(33,150,243,0.1)' }]}>
+                <Text style={styles.iconText}>🏦</Text>
+              </View>
+              <View style={{ flex: 1, marginLeft: 12 }}>
+                <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 14 }]}>Toplam Net Varlık</Text>
+                <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 10, marginBottom: 2 }]}>
+                  Tüm hesapların toplam değeri
+                </Text>
+                <Text style={[styles.cardSubtitle, { color: themed.textPrimary, fontSize: 16, fontWeight: '700' }]}>
+                  {formatAmount(convertFromTRY(getAccountStats().totalNetWorth, currency, rates), currency)}
+                </Text>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* Dönem Kontrolü */}
+        <View style={[styles.cardRow, { borderColor: themed.border, marginBottom: 12, padding: 12 }]}>
+          <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 8 }]}>
+            📅 Dönem Seçimi
+          </Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <TouchableOpacity 
+              onPress={() => changePeriod(-1)} 
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 16,
+                backgroundColor: themed.primary,
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <Text style={{ color: '#000', fontSize: 16, fontWeight: '700' }}>‹</Text>
+          </TouchableOpacity>
+            <View style={{ flex: 1, alignItems: 'center' }}>
+              <Text style={[styles.sectionTitle, { color: themed.textPrimary, fontSize: 16, fontWeight: '600' }]}>
+                {periodLabel}
+              </Text>
+              <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 10 }]}>
+                {viewMode === 'monthly' ? 'Aylık Görünüm' : viewMode === 'weekly' ? 'Haftalık Görünüm' : 'Yıllık Görünüm'}
+              </Text>
+            </View>
+            <TouchableOpacity 
+              onPress={() => changePeriod(1)} 
+              style={{
+                width: 32,
+                height: 32,
+                borderRadius: 16,
+                backgroundColor: themed.primary,
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}
+            >
+              <Text style={{ color: '#000', fontSize: 16, fontWeight: '700' }}>›</Text>
+          </TouchableOpacity>
+        </View>
+        </View>
+        
+        {/* Görünüm Modu */}
+        <View style={[styles.cardRow, { borderColor: themed.border, marginBottom: 12, padding: 12 }]}>
+          <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 8 }]}>
+            📊 Görünüm Modu
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 6 }}>
+            {[
+              { mode: 'monthly', label: t('thisMonth'), icon: '📅' },
+              { mode: 'weekly', label: t('thisWeek'), icon: '📆' },
+              { mode: 'yearly', label: t('thisYear'), icon: '🗓️' }
+            ].map(({ mode, label, icon }) => (
+            <TouchableOpacity
+              key={mode}
+              onPress={() => setViewMode(mode)}
+              style={{
+                  flex: 1,
+                paddingHorizontal: 12,
+                paddingVertical: 12,
+                borderRadius: 10,
+                  borderWidth: 2,
+                  borderColor: viewMode === mode ? themed.primary : themed.border,
+                backgroundColor: viewMode === mode ? themed.primary : 'transparent',
+                  alignItems: 'center'
+                }}
+              >
+                <Text style={{ fontSize: 16, marginBottom: 4 }}>{icon}</Text>
+                <Text style={{ 
+                  color: viewMode === mode ? '#000' : themed.textPrimary, 
+                  fontWeight: '700', 
+                  fontSize: 12,
+                  textAlign: 'center'
+                }}>
+                  {label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+          </View>
+        </View>
+
+        {/* Hesap Seçimi */}
+        <View style={[styles.cardRow, { borderColor: themed.border, marginBottom: 12, padding: 12 }]}>
+          <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 8 }]}>
+            🏦 Hesap Filtresi
+          </Text>
+          <View style={{ gap: 6 }}>
+            {/* Tüm Hesaplar */}
+            <TouchableOpacity
+              onPress={() => setSelectedAccountId('all')}
+              style={{
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                borderRadius: 10,
+                borderWidth: 2,
+                borderColor: selectedAccountId === 'all' ? themed.primary : themed.border,
+                backgroundColor: selectedAccountId === 'all' ? themed.primary : 'transparent',
+                flexDirection: 'row',
+                alignItems: 'center'
+              }}
+            >
+              <Text style={{ marginRight: 10, fontSize: 16 }}>🏦</Text>
+              <Text style={{ color: selectedAccountId === 'all' ? '#000' : themed.textPrimary, fontWeight: '700', fontSize: 12 }}>
+                Tüm Hesaplar
+              </Text>
+            </TouchableOpacity>
+            
+            {/* Diğer Hesaplar */}
+            {appAccounts.map((account) => (
+              <TouchableOpacity
+                key={account.id}
+                onPress={() => setSelectedAccountId(account.id)}
+                style={{
+                  paddingHorizontal: 12,
+                  paddingVertical: 10,
+                  borderRadius: 10,
+                  borderWidth: 2,
+                  borderColor: selectedAccountId === account.id ? themed.primary : themed.border,
+                  backgroundColor: selectedAccountId === account.id ? themed.primary : 'transparent',
+                  flexDirection: 'row',
+                  alignItems: 'center'
+                }}
+              >
+                <Text style={{ marginRight: 10, fontSize: 16 }}>
+                  {ACCOUNT_TYPE_ICONS[account.type] || '💳'}
+                </Text>
+                <Text style={{ color: selectedAccountId === account.id ? '#000' : themed.textPrimary, fontWeight: '700', fontSize: 12 }}>
+                  {account.name}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+
+        {/* Grafik Türü Seçimi */}
+        <View style={[styles.cardRow, { borderColor: themed.border, marginBottom: 12, padding: 12 }]}>
+          <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 8 }]}>
+            📈 Grafik Türü
+          </Text>
+          <View style={{ gap: 8 }}>
+            {/* İlk satır */}
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {[
+                { value: 'cashflow', label: t('monthlyReport'), icon: '📊', desc: 'Nakit Akışı' },
+                { value: 'pie', label: t('categories'), icon: '🥧', desc: 'Kategori Dağılımı' }
+              ].map((type) => (
+                <TouchableOpacity
+                  key={type.value}
+                  onPress={() => setChartType(type.value)}
+                  style={{
+                    flex: 1,
+                    alignItems: 'center',
+                    paddingHorizontal: 8,
+                    paddingVertical: 12,
+                    borderRadius: 10,
+                    borderWidth: 2,
+                    borderColor: chartType === type.value ? themed.primary : themed.border,
+                    backgroundColor: chartType === type.value ? themed.primary : 'transparent'
+                  }}
+                >
+                  <Text style={{ fontSize: 16, marginBottom: 4 }}>{type.icon}</Text>
+                  <Text style={{ 
+                    color: chartType === type.value ? '#000' : themed.textPrimary, 
+                    fontWeight: '700', 
+                    fontSize: 10,
+                    textAlign: 'center',
+                    marginBottom: 2
+                  }}>
+                    {type.label}
+                  </Text>
+                  <Text style={{ 
+                    color: chartType === type.value ? '#000' : themed.textSecondary, 
+                    fontSize: 8,
+                    textAlign: 'center'
+                  }}>
+                    {type.desc}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            
+            {/* İkinci satır */}
+            <View style={{ flexDirection: 'row', gap: 6 }}>
+              {[
+                { value: 'forecast', label: 'Tahmin', icon: '🔮', desc: 'Gelecek Tahmini' },
+                { value: 'accounts', label: 'Hesaplar', icon: '🏦', desc: 'Hesap Bakiyeleri' }
+              ].map((type) => (
+                <TouchableOpacity
+                  key={type.value}
+                  onPress={() => setChartType(type.value)}
+                  style={{
+                    flex: 1,
+                    alignItems: 'center',
+                    paddingHorizontal: 8,
+                    paddingVertical: 12,
+                    borderRadius: 10,
+                    borderWidth: 2,
+                    borderColor: chartType === type.value ? themed.primary : themed.border,
+                    backgroundColor: chartType === type.value ? themed.primary : 'transparent'
+                  }}
+                >
+                  <Text style={{ fontSize: 16, marginBottom: 4 }}>{type.icon}</Text>
+                  <Text style={{ 
+                    color: chartType === type.value ? '#000' : themed.textPrimary, 
+                    fontWeight: '700', 
+                    fontSize: 10,
+                    textAlign: 'center',
+                    marginBottom: 2
+                  }}>
+                    {type.label}
+                  </Text>
+                  <Text style={{ 
+                    color: chartType === type.value ? '#000' : themed.textSecondary, 
+                    fontSize: 8,
+                    textAlign: 'center'
+                  }}>
+                    {type.desc}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+        </View>
+
+        {/* Grafik Alanı */}
+        <View style={[styles.cardRow, { borderColor: themed.border, marginBottom: 12, padding: 12 }]}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+            <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 14, fontWeight: '600' }]}>
+              📊 Grafik Görünümü
+            </Text>
+            {savingChangeText && (
+        <View style={{ 
+                backgroundColor: isDark ? 'rgba(0,0,0,0.4)' : 'rgba(255,255,255,0.7)', 
+                paddingHorizontal: 6, 
+                paddingVertical: 3, 
+                borderRadius: 8, 
+                borderWidth: 1, 
+                borderColor: themed.border 
+              }}>
+                <Text style={{ color: themed.textPrimary, fontSize: 8, fontWeight: '700' }}>
+                  {savingChangeText}
+                </Text>
+            </View>
+            )}
+          </View>
+          
+          <View style={{ 
+            height: 140, 
+            backgroundColor: isDark ? 'rgba(76,223,32,0.1)' : 'rgba(76,223,32,0.05)', 
+            borderRadius: 10, 
+            padding: 12,
+            alignItems: 'center',
+            justifyContent: 'center'
+          }}>
+          {chartType === 'cashflow' && (
+              <CashFlowChart data={chartData} themed={themed} isDark={isDark} chartWidth={winWidth - 80} />
+          )}
+          {chartType === 'pie' && (
+              <PieChart data={chartData} themed={themed} isDark={isDark} chartWidth={winWidth - 80} />
+          )}
+          {chartType === 'forecast' && (
+              <ForecastChart data={chartData} themed={themed} isDark={isDark} chartWidth={winWidth - 80} />
+            )}
+            {chartType === 'accounts' && (
+              <AccountBalanceChart 
+                accounts={appAccounts} 
+                themed={themed} 
+                isDark={isDark} 
+                chartWidth={winWidth - 80} 
+                currency={currency}
+                rates={rates}
+              />
+          )}
+        </View>
+            </View>
+
+        {/* Dışa Aktarma Butonları */}
+        <View style={[styles.cardRow, { borderColor: themed.border, marginBottom: 16, padding: 16 }]}>
+          <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 16, fontWeight: '600', marginBottom: 12 }]}>
+            📤 Dışa Aktarma
+              </Text>
+          <View style={{ gap: 12 }}>
+            <TouchableOpacity 
+              onPress={async () => {
+            const header = 'Tarih,Tur,Kategori,Aciklama,TutarTRY';
+            const rows = filteredTx.map(t => `${t.date},${t.type},${(t.category||'')},${(t.description||'')},${t.amountTRY}`);
+            const csv = [header, ...rows].join('\n');
+                try { 
+                  await Share.share({ message: csv, title: `Rapor_${periodLabel}.csv` }); 
+                } catch (e) {
+                  Alert.alert('Hata', 'CSV dosyası paylaşılamadı');
+                }
+              }} 
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                paddingHorizontal: 16,
+                paddingVertical: 12,
+                borderRadius: 12,
+                backgroundColor: '#4CAF50',
+                borderWidth: 1,
+                borderColor: '#4CAF50'
+              }}
+            > 
+              <Text style={{ marginRight: 12, fontSize: 16 }}>📊</Text>
+              <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '600', flex: 1 }}>CSV Export</Text>
+          </TouchableOpacity>
+            <TouchableOpacity 
+              onPress={async () => {
+                try {
+                  const html = `<!doctype html>
+                    <html>
+                      <head>
+                        <meta charset="utf-8" />
+                        <title>Finans Raporu</title>
+                        <style>
+                          body { font-family: Arial, sans-serif; margin: 20px; }
+                          .header { text-align: center; margin-bottom: 30px; }
+                          .stats { display: flex; justify-content: space-around; margin: 20px 0; }
+                          .stat { text-align: center; padding: 10px; }
+                          .positive { color: #4CAF50; }
+                          .negative { color: #F44336; }
+                        </style>
+                      </head>
+                      <body>
+                        <div class="header">
+                          <h1>📊 Finans Raporu</h1>
+                          <p>Dönem: ${periodLabel}</p>
+                        </div>
+                        <div class="stats">
+                          <div class="stat">
+                            <h3>💰 Gelir</h3>
+                            <p class="positive">${formatAmount(convertFromTRY(incomeTRY, currency, rates), currency)}</p>
+                          </div>
+                          <div class="stat">
+                            <h3>💸 Gider</h3>
+                            <p class="negative">${formatAmount(convertFromTRY(expenseTRY, currency, rates), currency)}</p>
+                          </div>
+                          <div class="stat">
+                            <h3>📈 Net</h3>
+                            <p class="${netTRY >= 0 ? 'positive' : 'negative'}">${formatAmount(convertFromTRY(netTRY, currency, rates), currency)}</p>
+                          </div>
+                        </div>
+                        <h3>📋 İşlem Detayları</h3>
+                        <table border="1" style="width: 100%; border-collapse: collapse;">
+                          <tr>
+                            <th>Tarih</th>
+                            <th>Tür</th>
+                            <th>Kategori</th>
+                            <th>Açıklama</th>
+                            <th>Tutar</th>
+                          </tr>
+                          ${filteredTx.map(t => `
+                            <tr>
+                              <td>${t.date}</td>
+                              <td>${t.type}</td>
+                              <td>${t.category || ''}</td>
+                              <td>${t.description || ''}</td>
+                              <td>${formatAmount(convertFromTRY(t.amountTRY, currency, rates), currency)}</td>
+                            </tr>
+                          `).join('')}
+                        </table>
+                      </body>
+                    </html>`;
+              const file = await printToFileAsync({ html, base64: false });
+                  await Share.share({ url: file.uri, message: `Finans Raporu (${periodLabel})` });
+                } catch (e) { 
+                  Alert.alert('Hata', 'PDF oluşturulamadı'); 
+                }
+              }} 
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                paddingHorizontal: 16,
+                paddingVertical: 12,
+                borderRadius: 12,
+                backgroundColor: '#F44336',
+                borderWidth: 1,
+                borderColor: '#F44336'
+              }}
+            > 
+              <Text style={{ marginRight: 12, fontSize: 16 }}>📄</Text>
+              <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '600', flex: 1 }}>PDF Export</Text>
+          </TouchableOpacity>
+        {/* Dışa Aktarma Butonları */}
+        <View style={[styles.cardRow, { borderColor: themed.border, marginBottom: 12, padding: 12 }]}>
+          <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 14, fontWeight: '600', marginBottom: 8 }]}>
+            📤 Dışa Aktarma
+              </Text>
+          <View style={{ gap: 8 }}>
+            <TouchableOpacity 
+              onPress={async () => {
+            const header = 'Tarih,Tur,Kategori,Aciklama,TutarTRY';
+            const rows = filteredTx.map(t => `${t.date},${t.type},${(t.category||'')},${(t.description||'')},${t.amountTRY}`);
+            const csv = [header, ...rows].join('\n');
+                try { 
+                  await Share.share({ message: csv, title: `Rapor_${periodLabel}.csv` }); 
+                } catch (e) {
+                  Alert.alert('Hata', 'CSV dosyası paylaşılamadı');
+                }
+              }} 
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                borderRadius: 10,
+                backgroundColor: '#4CAF50',
+                borderWidth: 1,
+                borderColor: '#4CAF50'
+              }}
+            > 
+              <Text style={{ marginRight: 10, fontSize: 14 }}>📊</Text>
+              <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '600', flex: 1 }}>CSV Export</Text>
+          </TouchableOpacity>
+            <TouchableOpacity 
+              onPress={async () => {
+                try {
+                  const html = `<!doctype html>
+                    <html>
+                      <head>
+                        <meta charset="utf-8" />
+                        <title>Finans Raporu</title>
+                        <style>
+                          body { font-family: Arial, sans-serif; margin: 20px; }
+                          .header { text-align: center; margin-bottom: 30px; }
+                          .stats { display: flex; justify-content: space-around; margin: 20px 0; }
+                          .stat { text-align: center; padding: 10px; }
+                          .positive { color: #4CAF50; }
+                          .negative { color: #F44336; }
+                        </style>
+                      </head>
+                      <body>
+                        <div class="header">
+                          <h1>📊 Finans Raporu</h1>
+                          <p>Dönem: ${periodLabel}</p>
+                        </div>
+                        <div class="stats">
+                          <div class="stat">
+                            <h3>💰 Gelir</h3>
+                            <p class="positive">${formatAmount(convertFromTRY(incomeTRY, currency, rates), currency)}</p>
+                          </div>
+                          <div class="stat">
+                            <h3>💸 Gider</h3>
+                            <p class="negative">${formatAmount(convertFromTRY(expenseTRY, currency, rates), currency)}</p>
+                          </div>
+                          <div class="stat">
+                            <h3>📈 Net</h3>
+                            <p class="${netTRY >= 0 ? 'positive' : 'negative'}">${formatAmount(convertFromTRY(netTRY, currency, rates), currency)}</p>
+                          </div>
+                        </div>
+                        <h3>📋 İşlem Detayları</h3>
+                        <table border="1" style="width: 100%; border-collapse: collapse;">
+                          <tr>
+                            <th>Tarih</th>
+                            <th>Tür</th>
+                            <th>Kategori</th>
+                            <th>Açıklama</th>
+                            <th>Tutar</th>
+                          </tr>
+                          ${filteredTx.map(t => `
+                            <tr>
+                              <td>${t.date}</td>
+                              <td>${t.type}</td>
+                              <td>${t.category || ''}</td>
+                              <td>${t.description || ''}</td>
+                              <td>${formatAmount(convertFromTRY(t.amountTRY, currency, rates), currency)}</td>
+                            </tr>
+                          `).join('')}
+                        </table>
+                      </body>
+                    </html>`;
+              const file = await printToFileAsync({ html, base64: false });
+                  await Share.share({ url: file.uri, message: `Finans Raporu (${periodLabel})` });
+                } catch (e) { 
+                  Alert.alert('Hata', 'PDF oluşturulamadı'); 
+                }
+              }} 
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                paddingHorizontal: 12,
+                paddingVertical: 10,
+                borderRadius: 10,
+                backgroundColor: '#F44336',
+                borderWidth: 1,
+                borderColor: '#F44336'
+              }}
+            > 
+              <Text style={{ marginRight: 10, fontSize: 14 }}>📄</Text>
+              <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '600', flex: 1 }}>PDF Export</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* Gelişmiş Özellikler Toggle */}
+      <View>
+        <TouchableOpacity 
+          onPress={() => setShowAdvanced(!showAdvanced)}
+          style={[styles.cardRow, { borderColor: themed.border, marginBottom: 8, padding: 10 }]}
+        >
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center' }}>
+            <Text style={{ fontSize: 14, marginRight: 6 }}>⚙️</Text>
+                <View style={{ flex: 1 }}>
+              <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 12, fontWeight: '600' }]}>
+                Gelişmiş Özellikler
+              </Text>
+              <Text style={[styles.cardSubtitle, { color: themed.textSecondary, fontSize: 8 }]}>
+                Kategori analizi, anomali tespiti ve detaylı raporlar
+              </Text>
+                </View>
+            <Text style={{ fontSize: 12, color: themed.textSecondary }}>
+              {showAdvanced ? '▲' : '▼'}
+            </Text>
+              </View>
+                    </TouchableOpacity>
+
+        {showAdvanced && (
+          <>
+            {/* Kategori Dağılımı */}
+            <View style={[styles.cardRow, { borderColor: themed.border, marginBottom: 8, padding: 10 }]}>
+              <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 12, fontWeight: '600', marginBottom: 6 }]}>
+                🏷️ Kategori Analizi
+              </Text>
+        <View style={{ gap: 6 }}>
+          {entries.length === 0 ? (
+                  <View style={{ alignItems: 'center', paddingVertical: 15 }}>
+                    <Text style={{ color: themed.textSecondary, fontSize: 12, textAlign: 'center' }}>
+                      {t('noCategories')}
+                    </Text>
+                  </View>
+                ) : (
+                  entries.slice(0, 6).map(([cat, val]) => {
+              const pct = Math.round((Math.abs(val)/maxAbs)*100);
+                    const isPositive = val >= 0;
+              return (
+                <View key={cat} style={{ gap: 4 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                          <Text style={{ color: themed.textPrimary, fontWeight: '600', fontSize: 12, flex: 1 }}>
+                            {cat}
+                          </Text>
+                          <Text style={{ 
+                            color: isPositive ? '#4CAF50' : '#F44336', 
+                            fontSize: 12, 
+                            fontWeight: '700' 
+                          }}>
+                      {formatAmount(convertFromTRY(Math.abs(val), currency, rates), currency)} 
+                    </Text>
+                  </View>
+                        <View style={{ 
+                          height: 6, 
+                          backgroundColor: isDark ? 'rgba(0,0,0,0.2)' : 'rgba(0,0,0,0.1)', 
+                          borderRadius: 3, 
+                          overflow: 'hidden' 
+                        }}>
+                          <View style={{ 
+                            width: `${pct}%`, 
+                            height: '100%', 
+                            backgroundColor: isPositive ? '#4CAF50' : '#F44336',
+                            borderRadius: 3
+                          }} />
+                  </View>
+                </View>
+              );
+            })
+          )}
+        </View>
+            </View>
+
+            {/* Anomali Uyarıları */}
+            {anomalies.length > 0 && (
+              <View style={[styles.cardRow, { borderColor: themed.border, marginBottom: 8, padding: 10 }]}>
+                <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 12, fontWeight: '600', marginBottom: 6 }]}>
+                  ⚠️ Anomali Uyarıları
+                </Text>
+                <View style={{ gap: 6 }}>
+                  {anomalies.slice(0, 3).map((msg, i) => (
+                    <View key={`an-${i}`} style={{ 
+                      flexDirection: 'row', 
+                      alignItems: 'center', 
+                      padding: 8, 
+                      backgroundColor: isDark ? 'rgba(255,107,107,0.1)' : 'rgba(255,107,107,0.05)',
+                      borderRadius: 6,
+                      borderLeftWidth: 3,
+                      borderLeftColor: '#F44336'
+                    }}>
+                      <Text style={{ fontSize: 14, marginRight: 8 }}>⚠️</Text>
+                      <Text style={{ 
+                        color: themed.textPrimary, 
+                        fontSize: 11, 
+                        flex: 1,
+                        lineHeight: 16
+                      }}>
+                        {msg}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {/* AI İçgörüleri */}
+            {insights && insights.length > 0 && (
+              <View style={[styles.cardRow, { borderColor: themed.border, marginBottom: 8, padding: 10 }]}>
+                <Text style={[styles.cardTitle, { color: themed.textPrimary, fontSize: 12, fontWeight: '600', marginBottom: 6 }]}>
+                  🤖 AI İçgörüleri
+                </Text>
+                <View style={{ gap: 6 }}>
+                  {insights.slice(0, 3).map((insight, i) => (
+                    <View key={`insight-${i}`} style={{ 
+                      flexDirection: 'row', 
+                      alignItems: 'center', 
+                      padding: 8, 
+                      backgroundColor: isDark ? 'rgba(33,150,243,0.1)' : 'rgba(33,150,243,0.05)',
+                      borderRadius: 6,
+                      borderLeftWidth: 3,
+                      borderLeftColor: '#2196F3'
+                    }}>
+                      <Text style={{ fontSize: 14, marginRight: 8 }}>💡</Text>
+                      <Text style={{ 
+                        color: themed.textPrimary, 
+                        fontSize: 11, 
+                        flex: 1,
+                        lineHeight: 16
+                      }}>
+                        {insight}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+          </>
+        )}
+      </ScrollView>
+    </View>
+  );
+}

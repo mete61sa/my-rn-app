@@ -1,11 +1,12 @@
 {
   "expo": {
+    "scheme": "myrnapp",
     "name": "my-rn-app",
-    "slug": "my-rn-app",
+    "slug": "metehan-budget-app-2024",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "splash": {
       "image": "./assets/splash-icon.png",
@@ -13,17 +14,50 @@
       "backgroundColor": "#ffffff"
     },
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "associatedDomains": [
+        "applinks:budgetapp.com"
+      ],
+      "infoPlist": {
+        "NSUserActivityTypes": [
+          "com.budgetapp.add-expense",
+          "com.budgetapp.create-expense"
+        ],
+        "NSSiriUsageDescription": "Bu uygulama Siri ile gider eklemenize olanak sağlar.",
+        "NSMicrophoneUsageDescription": "Sesli komutlar için mikrofon erişimi gereklidir."
+      }
     },
     "android": {
+      "package": "com.metehansahin.myrnapp",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true
+      "permissions": [
+        "RECORD_AUDIO"
+      ],
+      "edgeToEdgeEnabled": true,
+      "intentFilters": [
+        {
+          "action": "android.intent.action.VIEW",
+          "category": [
+            "android.intent.category.DEFAULT",
+            "android.intent.category.BROWSABLE"
+          ],
+          "data": {
+            "scheme": "budgetapp",
+            "host": "add-expense"
+          }
+        }
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-barcode-scanner"
+    ]
   }
 }
