@@ -1,9 +1,13 @@
 // Gerçek Supabase Configuration
 import { createClient } from '@supabase/supabase-js';
 
-// Supabase proje bilgileri
-const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://wptqjyycowpxvofzkvbs.supabase.co';
-const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRkYXZxb216Ym9tcGR6d3l5aHNlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTkwODA5MDMsImV4cCI6MjA3NDY1NjkwM30.zUnbWyehf3MlhQXsWlR9cFZHdrENuTfo5SvprRXhD4U';
+// Supabase proje bilgileri (gizli anahtarlar sadece env üzerinden gelmeli)
+const supabaseUrl = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const supabaseAnonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+
+if (!supabaseUrl || !supabaseAnonKey) {
+  console.warn('Supabase environment degiskenleri eksik: EXPO_PUBLIC_SUPABASE_URL ve/veya EXPO_PUBLIC_SUPABASE_ANON_KEY tanimli degil.');
+}
 
 // Supabase client oluştur
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
