@@ -37,6 +37,15 @@ export const styles = StyleSheet.create({
     borderColor: '#e0e0e0',
     backgroundColor: 'transparent',
   },
+  // Genel kart stili (birçok ekranda kullanılıyor)
+  card: {
+    padding: 16,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#e0e0e0',
+    backgroundColor: 'transparent',
+    marginBottom: 16,
+  },
   iconBox: {
     width: 40,
     height: 40,
@@ -428,3 +437,67 @@ export const darkColors = {
   border: '#333333',
   shadow: '#000000',
 };
+
+// Chat Styles
+export const chatStyles = StyleSheet.create({
+  messageContainer: {
+    padding: 12,
+    borderRadius: 16,
+    marginVertical: 4,
+    marginHorizontal: 8,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  messageText: {
+    fontSize: 16,
+    lineHeight: 22,
+    marginBottom: 4,
+  },
+  messageTime: {
+    fontSize: 12,
+    alignSelf: 'flex-end',
+  },
+  chatInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    padding: 16,
+    borderTopWidth: 1,
+    gap: 12,
+  },
+  chatInput: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 20,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    fontSize: 16,
+    maxHeight: 100,
+    minHeight: 44,
+  },
+  sendButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendButtonText: {
+    fontSize: 18,
+  },
+  quickCommand: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 16,
+    borderWidth: 1,
+    marginRight: 8,
+  },
+  quickCommandText: {
+    fontSize: 14,
+    fontWeight: '500',
+  },
+});

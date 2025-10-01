@@ -127,6 +127,9 @@ export default function SideMenu({
                   borderWidth: 1,
                   borderColor: themed.border
                 }}
+                activeOpacity={0.7}
+                delayPressIn={0}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
               >
                 <View style={{
                   width: 60,
@@ -152,7 +155,7 @@ export default function SideMenu({
                   </Text>
                 </View>
                 
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1 }} pointerEvents="none">
                   <Text style={{
                     color: themed.textPrimary,
                     fontSize: 18,
@@ -178,7 +181,7 @@ export default function SideMenu({
                   justifyContent: 'center',
                   alignItems: 'center',
                   marginLeft: 8
-                }}>
+                }} pointerEvents="none">
                   <Text style={{
                     color: themed.textSecondary,
                     fontSize: 16,

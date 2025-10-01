@@ -32,6 +32,37 @@ export default function AnalyticsScreen({ themed, isDark }) {
   const [trends, setTrends] = useState([]);
   const [anomalies, setAnomalies] = useState([]);
   
+  // App verisini AdvancedAnalytics'in beklediği şemaya dönüştür
+  const normalizeTransactions = (txs) => {
+    // category name -> id eşlemesi için sözlük
+    const nameToId = categories.reduce((acc, c) => {
+      if (c?.name) acc[(c.name || '').toLowerCase()] = c.id;
+      return acc;
+    }, {});
+    return (txs || []).map((t) => {
+      const isIncome = (t.type === 'income') || (t.type === 'Gelir');
+      const isExpense = (t.type === 'expense') || (t.type === 'Gider');
+      const categoryId = t.categoryId
+        || (t.category && nameToId[(t.category || '').toLowerCase()])
+        || 'other';
+      return {
+        id: t.id || String(Math.random()),
+        date: t.date,
+        type: isIncome ? 'income' : isExpense ? 'expense' : t.type,
+        categoryId,
+        amountTRY: Number(t.amountTRY || t.amount || 0),
+      };
+    });
+  };
+
+  const normalizeGoals = (gls) => {
+    return (gls || []).map((g) => ({
+      ...g,
+      // AdvancedAnalytics goal.targetAmountTRY bekliyor
+      targetAmountTRY: g.targetAmountTRY ?? g.targetTRY ?? g.target ?? 0,
+    }));
+  };
+
   const tabs = [
     { id: 'overview', label: 'Genel Bakış', icon: '📊' },
     { id: 'predictions', label: 'Tahminler', icon: '🔮' },
@@ -47,28 +78,31 @@ export default function AnalyticsScreen({ themed, isDark }) {
   const loadAnalytics = async () => {
     setIsLoading(true);
     try {
+      const stdTransactions = normalizeTransactions(transactions);
+      const stdGoals = normalizeGoals(goals);
+
       // Finansal sağlık skoru
       const healthScore = advancedAnalytics.calculateFinancialHealthScore(
-        transactions, budgets, accounts, goals
+        stdTransactions, budgets, accounts, stdGoals
       );
       setFinancialHealthScore(healthScore);
       
       // Harcama tahminleri
-      const predictions = advancedAnalytics.predictExpenses(transactions);
+      const predictions = advancedAnalytics.predictExpenses(stdTransactions);
       setExpensePredictions(predictions);
       
       // Bütçe önerileri
       const recommendations = advancedAnalytics.generateBudgetRecommendations(
-        transactions, budgets, accounts
+        stdTransactions, budgets, accounts
       );
       setBudgetRecommendations(recommendations);
       
       // Trend analizi
-      const trendAnalysis = advancedAnalytics.analyzeTrends(transactions);
+      const trendAnalysis = advancedAnalytics.analyzeTrends(stdTransactions);
       setTrends(trendAnalysis);
       
       // Anomali tespiti
-      const detectedAnomalies = advancedAnalytics.detectAnomalies(transactions);
+      const detectedAnomalies = advancedAnalytics.detectAnomalies(stdTransactions);
       setAnomalies(detectedAnomalies);
       
     } catch (error) {
@@ -124,7 +158,7 @@ export default function AnalyticsScreen({ themed, isDark }) {
 
   const getCategoryName = (categoryId) => {
     const category = categories.find(c => c.id === categoryId);
-    return category ? category.name : 'Bilinmeyen Kategori';
+    return category ? category.name : (typeof categoryId === 'string' ? categoryId : 'Bilinmeyen Kategori');
   };
 
   const renderOverview = () => (
@@ -531,6 +565,9 @@ export default function AnalyticsScreen({ themed, isDark }) {
               flexDirection: 'row',
               justifyContent: 'center'
             }}
+            activeOpacity={0.7}
+            delayPressIn={0}
+            hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
           >
             <Text style={{ fontSize: 16, marginRight: 6 }}>{tab.icon}</Text>
             <Text style={{

@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { View, Modal, Text, TextInput, TouchableOpacity } from 'react-native';
+import React, { useState, useRef } from 'react';
+import { View, Modal, Text, TextInput, TouchableOpacity, ScrollView, Dimensions } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useColorScheme } from 'react-native';
@@ -19,7 +19,7 @@ import SettingsScreen from './screens/main/SettingsScreen';
 import AnalyticsScreen from './screens/features/AnalyticsScreen';
 import SocialScreen from './screens/features/SocialScreen';
 import SecurityScreen from './screens/features/SecurityScreen';
-import ChatbotScreen from './screens/features/ChatbotScreen';
+import ChatScreen from './screens/features/ChatScreen';
 
 // Screens - Integrations
 import IntegrationsScreen from './screens/integrations/IntegrationsScreen';
@@ -31,6 +31,7 @@ import InsuranceScreen from './screens/integrations/InsuranceScreen';
 import { AppProvider, useApp } from './context/AppContext';
 import { LanguageProvider, useLanguage } from './context/LanguageContext';
 import { CloudSync, supabase } from '../supabaseConfig';
+import ApiService from './services/ApiService';
 
 // Constants
 import { styles } from './constants/styles';
@@ -44,6 +45,10 @@ function AppContent() {
   // Kenar menü
   const [showSideMenu, setShowSideMenu] = useState(false);
   const [menuFromRight, setMenuFromRight] = useState(false);
+  
+  // Yatay kaydırma için
+  const scrollViewRef = useRef(null);
+  const screenWidth = Dimensions.get('window').width;
   
   const {
     showOnboarding,
@@ -125,12 +130,31 @@ function AppContent() {
             onAdd={addTransaction}
           />
         );
+      case 'analytics':
+        return (
+          <AnalyticsScreen
+            {...screenProps}
+          />
+        );
       case 'more':
         return (
           <View style={{ flex: 1, padding: 20, backgroundColor: themed.background }}>
             <Text style={[styles.sectionTitle, { color: themed.textPrimary, marginBottom: 20 }]}>Daha Fazla</Text>
             
             <View style={{ gap: 12 }}>
+              <TouchableOpacity
+                style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}
+                onPress={() => setActiveTab('chat')}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 24, marginRight: 16 }}>🤖</Text>
+                  <View>
+                    <Text style={[styles.cardTitle, { color: themed.textPrimary }]}>AI Asistan</Text>
+                    <Text style={[styles.cardSubtitle, { color: themed.textSecondary }]}>Finansal danışmanlık ve sohbet</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+
               <TouchableOpacity
                 style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}
                 onPress={() => setActiveTab('analytics')}
@@ -157,15 +181,186 @@ function AppContent() {
                 </View>
               </TouchableOpacity>
 
+
+              <TouchableOpacity
+                style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}
+                onPress={() => setActiveTab('settings')}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 24, marginRight: 16 }}>⚙️</Text>
+                  <View>
+                    <Text style={[styles.cardTitle, { color: themed.textPrimary }]}>Ayarlar</Text>
+                    <Text style={[styles.cardSubtitle, { color: themed.textSecondary }]}>Uygulama ayarları</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+            </View>
+          </View>
+        );
+      case 'family':
+        return (
+          <SocialScreen
+            {...screenProps}
+          />
+        );
+      case 'crypto':
+        return (
+          <CryptoScreen
+            {...screenProps}
+          />
+        );
+      case 'realestate':
+        return (
+          <RealEstateScreen
+            {...screenProps}
+          />
+        );
+      case 'insurance':
+        return (
+          <InsuranceScreen
+            {...screenProps}
+          />
+        );
+      case 'chat':
+        return (
+          <ChatScreen
+            {...screenProps}
+            budgets={budgets}
+            goals={goals}
+            onAddTransaction={addTransaction}
+            onAddBudget={addBudget}
+            onAddCategory={addCategory}
+          />
+        );
+      case 'social':
+        return (
+          <SocialScreen
+            {...screenProps}
+          />
+        );
+      case 'integrations':
+        return (
+          <IntegrationsScreen
+            {...screenProps}
+          />
+        );
+      case 'security':
+        return (
+          <SecurityScreen
+            {...screenProps}
+          />
+        );
+      case 'integrations':
+        return (
+          <IntegrationsScreen
+            {...screenProps}
+          />
+        );
+      case 'settings':
+        return (
+          <SettingsScreen
+            {...screenProps}
+            themeMode={themeMode}
+            onChangeCurrency={changeCurrency}
+            onChangeThemeMode={changeThemeMode}
+            onChangeRates={changeRates}
+            onAddCategory={addCategory}
+            onRemoveCategory={removeCategory}
+            onResetData={resetData}
+            onShowOnboarding={showOnboardingAgain}
+          />
+        );
+      default:
+        return null;
+    }
+  };
+
+  // Her sekme için uygun ekranı döndüren yardımcı
+  const renderScreenFor = (tab) => {
+    const screenProps = {
+      themed,
+      isDark,
+      transactions,
+      currency,
+      rates,
+      categories,
+    };
+
+    switch (tab) {
+      case 'reports':
+        return <ReportsScreen {...screenProps} />;
+      case 'budgets':
+        return (
+          <BudgetsScreen
+            {...screenProps}
+            budgets={budgets}
+            goals={goals}
+            onAddBudget={addBudget}
+            onUpdateBudget={updateBudget}
+            onDeleteBudget={deleteBudget}
+            onAddGoal={addGoal}
+            onUpdateGoal={updateGoal}
+            onDeleteGoal={deleteGoal}
+            onOpenMenu={() => {
+              setMenuFromRight(false);
+              setShowSideMenu(true);
+            }}
+          />
+        );
+      case 'transactions':
+        return (
+          <TransactionsScreen
+            {...screenProps}
+            onAdd={addTransaction}
+          />
+        );
+      case 'analytics':
+        return (
+          <AnalyticsScreen
+            {...screenProps}
+          />
+        );
+      case 'more':
+        return (
+          <View style={{ flex: 1, padding: 20, backgroundColor: themed.background }}>
+            <Text style={[styles.sectionTitle, { color: themed.textPrimary, marginBottom: 20 }]}>Daha Fazla</Text>
+            
+            <View style={{ gap: 12 }}>
               <TouchableOpacity
                 style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}
                 onPress={() => setActiveTab('chat')}
               >
                 <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                  <Text style={{ fontSize: 24, marginRight: 16 }}>💬</Text>
+                  <Text style={{ fontSize: 24, marginRight: 16 }}>🤖</Text>
                   <View>
-                    <Text style={[styles.cardTitle, { color: themed.textPrimary }]}>Sohbet</Text>
-                    <Text style={[styles.cardSubtitle, { color: themed.textSecondary }]}>AI finansal asistan</Text>
+                    <Text style={[styles.cardTitle, { color: themed.textPrimary }]}>AI Asistan</Text>
+                    <Text style={[styles.cardSubtitle, { color: themed.textSecondary }]}>Finansal danışmanlık ve sohbet</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}
+                onPress={() => setActiveTab('analytics')}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 24, marginRight: 16 }}>🔍</Text>
+                  <View>
+                    <Text style={[styles.cardTitle, { color: themed.textPrimary }]}>Analiz</Text>
+                    <Text style={[styles.cardSubtitle, { color: themed.textSecondary }]}>AI tabanlı finansal analiz</Text>
+                  </View>
+                </View>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.card, { backgroundColor: themed.surface, borderColor: themed.border }]}
+                onPress={() => setActiveTab('integrations')}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                  <Text style={{ fontSize: 24, marginRight: 16 }}>🔗</Text>
+                  <View>
+                    <Text style={[styles.cardTitle, { color: themed.textPrimary }]}>Bağlantılar</Text>
+                    <Text style={[styles.cardSubtitle, { color: themed.textSecondary }]}>Banka ve e-ticaret bağlantıları</Text>
                   </View>
                 </View>
               </TouchableOpacity>
@@ -209,6 +404,17 @@ function AppContent() {
             {...screenProps}
           />
         );
+      case 'chat':
+        return (
+          <ChatScreen
+            {...screenProps}
+            budgets={budgets}
+            goals={goals}
+            onAddTransaction={addTransaction}
+            onAddBudget={addBudget}
+            onAddCategory={addCategory}
+          />
+        );
       case 'social':
         return (
           <SocialScreen
@@ -225,21 +431,6 @@ function AppContent() {
         return (
           <SecurityScreen
             {...screenProps}
-          />
-        );
-      case 'integrations':
-        return (
-          <IntegrationsScreen
-            {...screenProps}
-          />
-        );
-      case 'chat':
-        return (
-          <ChatbotScreen
-            {...screenProps}
-            onAddTx={addTransaction}
-            onAddBudget={addBudget}
-            onAddCategory={addCategory}
           />
         );
       case 'settings':
@@ -269,13 +460,56 @@ function AppContent() {
     setActiveTab(tab);
   };
 
+  // Yatay kaydırma için ekran sırası (alt menü)
+  const screenOrder = ['budgets', 'transactions', 'reports', 'more'];
+  const isPagedTab = screenOrder.includes(activeTab);
+  const currentIndex = Math.max(0, screenOrder.indexOf(isPagedTab ? activeTab : 'more'));
+
+  const handleScroll = (event) => {
+    const offsetX = event.nativeEvent.contentOffset.x;
+    const index = Math.round(offsetX / screenWidth);
+    if (index >= 0 && index < screenOrder.length) {
+      setActiveTab(screenOrder[index]);
+    }
+  };
+
+  const scrollToScreen = (tab) => {
+    const index = screenOrder.indexOf(tab);
+    if (index >= 0 && scrollViewRef.current) {
+      scrollViewRef.current.scrollTo({
+        x: index * screenWidth,
+        animated: true,
+      });
+    }
+  };
+
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: themed.background }]}>
       <StatusBar style={isDark ? 'light' : 'dark'} />
       <View style={{ flex: 1 }}>
-        {renderActiveScreen()}
+        {isPagedTab ? (
+          <ScrollView
+            ref={scrollViewRef}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={handleScroll}
+            contentOffset={{ x: currentIndex * screenWidth, y: 0 }}
+            style={{ flex: 1 }}
+          >
+            {screenOrder.map((tab) => (
+              <View key={tab} style={{ width: screenWidth, flex: 1 }}>
+                {renderScreenFor(tab)}
+              </View>
+            ))}
+          </ScrollView>
+        ) : (
+          <View style={{ width: screenWidth, flex: 1 }}>
+            {renderScreenFor(activeTab)}
+          </View>
+        )}
       </View>
-      <BottomNav active={activeTab} onChange={setActiveTab} />
+      <BottomNav active={activeTab} onChange={scrollToScreen} />
       
       {/* Kenar Menü */}
       <SideMenu
@@ -304,23 +538,29 @@ function AppContent() {
                   const password = `rn-${mockEmail}-pass`;
                   
                   try {
-                    // Supabase ile kayıt olmayı dene
-                    await CloudSync.signUp(mockEmail, password);
-                    setUserEmail(mockEmail);
-                  } catch (error) {
-                    // Kayıt başarısızsa giriş yapmayı dene
-                    try {
-                      const { error: signInError } = await CloudSync.signIn(mockEmail, password);
-                      if (!signInError) {
+                    // API Servisi üzerinden (mock desteği ile) kayıt olmayı dene
+                    const result = await ApiService.signUp(mockEmail, password);
+                    if (result.success) {
+                      setUserEmail(mockEmail);
+                    } else {
+                      // Kayıt başarısızsa giriş yapmayı dene
+                      const signInResult = await ApiService.signIn(mockEmail, password);
+                      if (signInResult.success) {
+                        setUserEmail(mockEmail);
+                      } else {
+                        // Her iki durumda da başarısızsa yerel olarak kaydet
+                        console.log('Supabase bağlantı hatası, yerel mod kullanılıyor');
                         setUserEmail(mockEmail);
                       }
-                    } catch (signInError) {
-                      // Her iki durumda da başarısızsa yerel olarak kaydet
-                      setUserEmail(mockEmail);
                     }
+                  } catch (error) {
+                    // Ağ hatası durumunda yerel mod kullan
+                    console.log('Ağ hatası, yerel mod kullanılıyor:', error.message);
+                    setUserEmail(mockEmail);
                   }
-                } catch {
-                  // Mock email for development
+                } catch (error) {
+                  // Genel hata durumunda yerel mod kullan
+                  console.log('Genel hata, yerel mod kullanılıyor:', error.message);
                   setUserEmail('kullanici@gmail.com');
                 } finally {
                   setIsLoading(false);
@@ -394,20 +634,25 @@ function AppContent() {
                     // E-posta ile otomatik kayıt/giriş
                     const password = `rn-${email}-pass`;
                     try {
-                      // Önce kayıt olmayı dene
-                      await CloudSync.signUp(email, password);
-                      setUserEmail(email);
-                    } catch (error) {
-                      // Kayıt başarısızsa giriş yapmayı dene
-                      try {
-                        const { error: signInError } = await CloudSync.signIn(email, password);
-                        if (!signInError) {
+                      // Önce kayıt olmayı dene (mock desteği ile)
+                      const result = await ApiService.signUp(email, password);
+                      if (result.success) {
+                        setUserEmail(email);
+                      } else {
+                        // Kayıt başarısızsa giriş yapmayı dene
+                        const signInResult = await ApiService.signIn(email, password);
+                        if (signInResult.success) {
+                          setUserEmail(email);
+                        } else {
+                          // Her iki durumda da başarısızsa yerel olarak kaydet
+                          console.log('Supabase bağlantı hatası, yerel mod kullanılıyor');
                           setUserEmail(email);
                         }
-                      } catch (signInError) {
-                        // Her iki durumda da başarısızsa yerel olarak kaydet
-                        setUserEmail(email);
                       }
+                    } catch (error) {
+                      // Ağ hatası durumunda yerel mod kullan
+                      console.log('Ağ hatası, yerel mod kullanılıyor:', error.message);
+                      setUserEmail(email);
                     }
                   } else if (phone.length >= 10) {
                     // Telefon numarasını yerel kimlik olarak kaydet
@@ -416,6 +661,11 @@ function AppContent() {
                     // Geçersiz giriş
                     alert('Lütfen geçerli bir e-posta adresi veya telefon numarası girin.');
                   }
+                } catch (error) {
+                  // Genel hata durumunda yerel mod kullan
+                  console.log('Genel hata, yerel mod kullanılıyor:', error.message);
+                  if (email) setUserEmail(email);
+                  if (phone) setUserPhone(phone);
                 } finally {
                   setIsLoading(false);
                 }

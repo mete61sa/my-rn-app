@@ -120,12 +120,21 @@ export default {
   
   // Sohbet
   chat: 'Sohbet',
+  aiAssistant: 'AI Asistan',
   chatPlaceholder: 'Mesajınızı yazın...',
   send: 'Gönder',
   voiceInput: 'Sesli Giriş',
   imageInput: 'Resim Yükle',
-  chatWelcome: 'Merhaba! Ben finans asistanınızım. Size nasıl yardımcı olabilirim?',
+  chatWelcome: 'Merhaba! Ben finansal asistanınızım. Size nasıl yardımcı olabilirim?',
   chatHelp: '• İşlem ekleyebilirim: "Dün markete 250 TL harcadım"\n• Bütçe oluşturabilirim: "5000 TL limitli yemek bütçesi ekle"\n• Rapor verebilirim: "Bu ay özet ver"\n• Hatırlatma ayarlayabilirim: "5 dakika sonra bankaya git hatırlat"\n• Fiş fotoğrafı işleyebilirim: 📷 butonuna basın\n• Sesli komut kullanabilirsiniz: 🎤 veya "Hey Koç"',
+  thinking: 'Düşünüyor...',
+  quickCommands: 'Hızlı Komutlar',
+  addTransaction: 'İşlem Ekle',
+  addBudget: 'Bütçe Ekle',
+  addCategory: 'Kategori Ekle',
+  transactionAdded: 'İşlem başarıyla eklendi!',
+  budgetCreated: 'Bütçe başarıyla oluşturuldu!',
+  categoryAdded: 'Kategori başarıyla eklendi!',
   
   // Para Birimleri
   turkishLira: 'Türk Lirası',

@@ -56,6 +56,8 @@ export default function TransactionsScreen({
       style={{ backgroundColor: themed.background }}
       horizontal={false}
       pagingEnabled={false}
+      keyboardShouldPersistTaps="always"
+      keyboardDismissMode="on-drag"
       scrollEventThrottle={16}
       onScroll={(event) => {
         const offsetY = event.nativeEvent.contentOffset.y;
@@ -310,18 +312,24 @@ function AddTransactionForm({ themed, isDark, onAdd, currency, rates, categories
               if (parsed.type) setType(parsed.type);
             }}
             style={[styles.primaryBtn, { backgroundColor: themed.primary, flex: 1 }]}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            delayPressIn={0}
+            pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
           >
             <Text style={styles.primaryBtnText}>Metni Ayrıştır</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => {
-              // Açıklamadan kategori öner
-              if (description) {
-                const c = guessCategory(description);
-                setCategory(c);
-              }
+              // Açıklama veya serbest metinden kural tabanlı kategori öner
+              const text = (description && description.trim()) || (freeText && freeText.trim()) || '';
+              if (!text) return;
+              const suggested = guessCategory(text);
+              setCategory(suggested);
             }}
             style={[styles.primaryBtn, { backgroundColor: themed.primary }]}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+            delayPressIn={0}
+            pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
           >
             <Text style={styles.primaryBtnText}>Kategori Öner</Text>
           </TouchableOpacity>
@@ -342,6 +350,9 @@ function AddTransactionForm({ themed, isDark, onAdd, currency, rates, categories
               backgroundColor: type === t ? themed.primary : 'transparent',
               alignItems: 'center',
             }}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            delayPressIn={0}
+            pressRetentionOffset={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
             <Text style={{ color: type === t ? '#000' : themed.textPrimary, fontWeight: '700' }}>
               {t}
@@ -383,6 +394,9 @@ function AddTransactionForm({ themed, isDark, onAdd, currency, rates, categories
               borderColor: themed.border,
               backgroundColor: category === cat.name ? themed.primary : 'transparent',
             }}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            delayPressIn={0}
+            pressRetentionOffset={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
             <Text style={{ color: category === cat.name ? '#000' : themed.textPrimary, fontSize: 12 }}>
               {cat.emoji} {cat.name}
@@ -417,6 +431,9 @@ function AddTransactionForm({ themed, isDark, onAdd, currency, rates, categories
       <TouchableOpacity
         onPress={handleSubmit}
         style={[styles.primaryBtn, { backgroundColor: themed.primary }]}
+        hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
+        delayPressIn={0}
+        pressRetentionOffset={{ top: 16, bottom: 16, left: 16, right: 16 }}
       >
         <Text style={styles.primaryBtnText}>İşlem Ekle</Text>
       </TouchableOpacity>
